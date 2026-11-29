@@ -11,8 +11,7 @@ module.exports = function setupLive(app, ctx) {
   const HOST_TIMEOUT_MS = 90 * 1000;           // si le vendeur disparaît 90 s, le live se termine
   const MAX_ITEMS = 30;
   const FREE_FLAMES = 3;            // flammes gratuites par spectateur et par live
-  const FLAME_PACK = 10;            // un pack = 10 flammes
-  const FLAME_PACK_PRICE = 1000;    // ... pour 1000 FCFA (versés au compte admin)
+  const FLAME_PACKS = { 10: 1000, 50: 3500, 100: 8500 };   // nombre de flammes -> prix en FCFA (versés au compte admin)
   const INFLIGHT = new Set();
   const LIVES = new Map();                     // id -> état en mémoire (lecture sans Firestore)
 
@@ -265,7 +264,7 @@ module.exports = function setupLive(app, ctx) {
         if (c < 1) return -1;
         t.update(ref, { liveFlameCredit: c - 1 }); return c - 1;
       });
-      if (credit < 0) { st.credit.set(uid, 0); return res.status(402).json({ success: false, needPack: true, message: 'Tes ' + FREE_FLAMES + ' flammes gratuites sont utilisées. ' + FLAME_PACK + ' flammes coûtent ' + FLAME_PACK_PRICE + ' FCFA.' }); }
+      if (credit < 0) { st.credit.set(uid, 0); return res.status(402).json({ success: false, needPack: true, message: 'Tes ' + FREE_FLAMES + ' flammes gratuites sont utilisées. Achète un pack : 10 pour 1000 FCFA, 50 pour 3500 FCFA, 100 pour 8500 FCFA.' }); }
       st.credit.set(uid, credit); st.flames++;
       res.json({ success: true, flames: st.flames, freeLeft: 0, credit });
     } catch (e) { console.error('[live] flamme:', e.message); res.status(500).json({ success: false, message: 'Erreur, réessaie.' }); }
@@ -275,24 +274,27 @@ module.exports = function setupLive(app, ctx) {
   // L'argent va sur le compte admin, puis est viré tout de suite vers le numéro Mobile Money de l'admin.
   async function buyFlamePack(req, res, st) {
     if (!isReady()) return res.status(500).json({ success: false });
+    const n = parseInt(req.body && req.body.pack, 10) || 10, price = FLAME_PACKS[n];
+    if (!price) return res.status(400).json({ success: false, message: 'Pack inconnu.' });
+    let missing = 0;
     try {
       if (!(await requirePin(req, res))) return;
       const buyerRef = db().collection('users').doc(req.userId), adminRef = db().collection('users').doc('admin');
       const out = await db().runTransaction(async (t) => {
         const b = await t.get(buyerRef); const d = b.data() || {};
         const bal = d.walletBalance || 0;
-        if (bal < FLAME_PACK_PRICE) throw new Error('SOLDE');
-        const credit = (d.liveFlameCredit || 0) + FLAME_PACK;
-        t.update(buyerRef, { walletBalance: bal - FLAME_PACK_PRICE, liveFlameCredit: credit });
-        t.set(adminRef, { walletBalance: FV.increment(FLAME_PACK_PRICE) }, { merge: true });
-        return { credit, balance: bal - FLAME_PACK_PRICE };
+        if (bal < price) { missing = price - bal; throw new Error('SOLDE'); }
+        const credit = (d.liveFlameCredit || 0) + n;
+        t.update(buyerRef, { walletBalance: bal - price, liveFlameCredit: credit });
+        t.set(adminRef, { walletBalance: FV.increment(price) }, { merge: true });
+        return { credit, balance: bal - price };
       });
       if (st) st.credit.set(req.userId, out.credit);
-      db().collection('transactions').add({ userId: req.userId, amount: FLAME_PACK_PRICE, type: 'flame_pack', status: 'completed', description: FLAME_PACK + ' flammes', createdAt: new Date() }).catch(() => {});
+      db().collection('transactions').add({ userId: req.userId, amount: price, type: 'flame_pack', status: 'completed', description: n + ' flammes', createdAt: new Date() }).catch(() => {});
       if (typeof ctx.autoWithdrawAdmin === 'function') Promise.resolve(ctx.autoWithdrawAdmin()).catch((e) => console.error('[live] virement admin:', e && e.message));
-      res.json({ success: true, credit: out.credit, balance: out.balance });
+      res.json({ success: true, credit: out.credit, balance: out.balance, bought: n });
     } catch (e) {
-      if (e.message === 'SOLDE') return res.status(400).json({ success: false, message: 'Solde insuffisant : il te faut ' + FLAME_PACK_PRICE + ' FCFA dans ton Wallet.' });
+      if (e.message === 'SOLDE') return res.status(400).json({ success: false, message: 'Pas assez de frais : il te manque ' + missing + ' FCFA.', missing });
       console.error('[live] achat flammes:', e.message);
       res.status(500).json({ success: false, message: 'Erreur, réessaie.' });
     }
