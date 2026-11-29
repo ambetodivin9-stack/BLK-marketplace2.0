@@ -964,13 +964,15 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     function row(id, t) { return '<button class="blk-row" id="' + id + '"><span>' + t + '</span><span class="ch">›</span></button>'; }
     var ov = document.createElement('div'); ov.id = 'blkSettings'; ov.className = 'blk-sheet-ov';
     ov.innerHTML = '<div class="blk-sheet"><div class="blk-sheet-h"><strong>Paramètres</strong><button class="blk-x" id="bsClose">✕</button></div>' +
-      row('bsPin', 'Changer le code secret') + row('bsCover', 'Photo d’arrière-plan du profil') + (cover ? row('bsCoverX', 'Retirer l’arrière-plan') : '') +
+      '<div class="bps"><div class="bps-i"><b id="bpFollowers">0</b><span>Abonnés</span></div><div class="bps-i"><b id="bpFollowing">0</b><span>Abonnements</span></div><div class="bps-i"><b id="bpCredit">0</b><span>Flammes</span></div></div>' + row('bsFlames', 'Acheter des flammes') + row('bsPin', 'Changer le code secret') + row('bsCover', 'Photo d’arrière-plan du profil') + (cover ? row('bsCoverX', 'Retirer l’arrière-plan') : '') +
       '<p class="blk-help2">Un souci avec une commande ou un article ? Clique sur ces boutons pour nous contacter et nous suivre pour les dernières infos.</p>' +
       '<div class="follow-buttons" id="bsSoc" style="display:flex!important;margin:8px 0 6px;"></div>' +
       '<button class="btn btn-danger" id="bsLogout" style="margin-top:14px;">Déconnexion</button>' +
       '<input type="file" id="bsFile" accept="image/*" style="display:none;"></div>';
     document.body.appendChild(ov);
     $$('#pageProfile .follow-buttons a').forEach(function (a) { $('#bsSoc', ov).appendChild(a.cloneNode(true)); });
+    if (window.blkLoadProfStats) window.blkLoadProfStats();
+    $('#bsFlames', ov).addEventListener('click', function () { ov.remove(); if (window.blkOpenFlamePack) window.blkOpenFlamePack(); });
     function close() { ov.remove(); }
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
     $('#bsClose', ov).addEventListener('click', close);
@@ -1290,6 +1292,10 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     '.bps-i{flex:1;background:var(--card-bg);border:1px solid var(--border);border-radius:16px;padding:12px 6px;text-align:center}' +
     '.bps-i b{display:block;font-size:20px;color:var(--accent)}.bps-i span{font-size:11px;color:#999}' +
     '.bl-buy{border:none;border-radius:999px;background:rgba(255,255,255,.92);color:#E74C3C;font-weight:800;font-size:11px;padding:6px 11px;cursor:pointer;margin-top:2px}' +
+    '.fp-packs{display:flex;gap:8px;margin:6px 0 12px}' +
+    '.fp-pack{flex:1;border:2px solid var(--border);background:var(--card-bg);color:var(--text);border-radius:18px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;font-family:inherit}' +
+    '.fp-pack b{font-size:22px;color:var(--accent)}.fp-pack span{font-size:11px;color:#999}.fp-pack em{font-style:normal;font-size:12px;font-weight:800;margin-top:3px}' +
+    '.fp-pack.on{border-color:var(--accent);background:rgba(231,76,60,.08)}' +
     'body.blk-live-open #alertBox{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:12px;right:12px;z-index:9900;box-shadow:0 8px 24px rgba(0,0,0,.3)}' +
     '.blk-follow{width:100%;margin-top:14px;border:2px solid rgba(255,255,255,.9);background:transparent;color:#fff;border-radius:999px;padding:12px;font-weight:800;font-size:15px;cursor:pointer}' +
     '.blk-sheet select,.blk-sheet textarea{width:100%;padding:13px;border:1.5px solid var(--border);border-radius:14px;font-size:16px;background:var(--input-bg);color:var(--text);margin-bottom:10px;font-family:inherit}' +
@@ -1476,7 +1482,7 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
   function paintFlLabel() {
     var l = $('#blFlLab'); if (!l || !live) return;
     if (live.isHost) { l.textContent = ''; return; }
-    l.textContent = live.freeLeft > 0 ? ('Gratuit : ' + live.freeLeft + '/' + FREE_FLAMES) : (live.credit > 0 ? (live.credit + ' flamme' + (live.credit > 1 ? 's' : '') + ' achetée' + (live.credit > 1 ? 's' : '')) : '10 flammes = 1 000 FCFA');
+    l.textContent = live.freeLeft > 0 ? ('Gratuit : ' + live.freeLeft + '/' + FREE_FLAMES) : (live.credit > 0 ? (live.credit + ' flamme' + (live.credit > 1 ? 's' : '') + ' achetée' + (live.credit > 1 ? 's' : '')) : 'Pack dès 1.000 FCFA');
   }
   function setFlameTotal(n) { if (!live) return; live.flames = n; var fn = $('#blFlameN'); if (fn) fn.textContent = n; }
   function tapFlame() {
@@ -1497,31 +1503,36 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
       }).catch(function () { if (live) live.sending = false; });
   }
   function openFlamePack() {
-    if ((live && live.isHost) || $('#blPack')) return; var inLive = !!live, id = inLive ? live.id : null;
+    if ((live && live.isHost) || $('#blPack')) return;
+    var inLive = !!live, id = inLive ? live.id : null, chosen = 0;
+    var PACKS = [[10, 1000], [50, 3500], [100, 8500]];
     var ov = sheet('<div id="blPack"></div><div class="blk-sheet-h"><strong>Acheter des flammes</strong><button class="blk-x" id="fpX">✕</button></div>' +
-      '<p class="note">' + (inLive ? 'Tu as utilisé tes ' + FREE_FLAMES + ' flammes gratuites. ' : 'Les flammes achetées servent à envoyer des flammes pendant les lives. ') + 'Pack : <b>10 flammes pour 1 000 FCFA</b>, pris sur ton Wallet.</p>' +
-      '<p class="note" id="fpBal" style="font-weight:700;">Vérification de ton solde…</p>' +
+      '<p class="note">' + (inLive && live.freeLeft <= 0 ? 'Tu as utilisé tes ' + FREE_FLAMES + ' flammes gratuites. ' : '') + 'Les flammes servent à envoyer des flammes pendant les lives. Le prix est pris sur ton Wallet.</p>' +
+      '<div class="fp-packs">' + PACKS.map(function (p, i) { return '<button type="button" class="fp-pack' + (i === 0 ? ' on' : '') + '" data-i="' + i + '"><b>' + p[0] + '</b><span>flammes</span><em>' + dots(p[1]) + ' FCFA</em></button>'; }).join('') + '</div>' +
       '<input class="fld" id="fpPin" type="password" inputmode="numeric" maxlength="6" placeholder="Code secret (6 chiffres)" autocomplete="off">' +
-      '<div class="err" id="fpErr"></div><button class="btn btn-primary" id="fpGo">Acheter 10 flammes (1 000 FCFA)</button>');
+      '<button class="btn btn-primary" id="fpGo">Acheter 10 flammes</button><div class="err" id="fpErr" style="margin-top:12px;text-align:center;font-weight:700;"></div>');
+    var go = $('#fpGo', ov);
+    function paintGo() { go.textContent = 'Acheter ' + PACKS[chosen][0] + ' flammes (' + dots(PACKS[chosen][1]) + ' FCFA)'; }
+    paintGo();
+    $$('.fp-pack', ov).forEach(function (b) { b.addEventListener('click', function () { chosen = parseInt(b.dataset.i, 10); $$('.fp-pack', ov).forEach(function (x) { x.classList.toggle('on', x === b); }); paintGo(); $('#fpErr', ov).textContent = ''; }); });
     $('#fpX', ov).addEventListener('click', function () { ov.remove(); });
     $('#fpPin', ov).addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 6); });
-    apiFetch('/api/wallet/' + currentUserId).then(function (r) { return r.json(); }).then(function (w) {
-      var bal = Number(w && w.balance) || 0, be = $('#fpBal', ov); if (!be) return;
-      if (bal >= 1000) { be.style.color = '#2ECC71'; be.textContent = 'Ton solde : ' + dots(bal) + ' FCFA. Entre ton code secret.'; }
-      else { be.style.color = '#E74C3C'; be.textContent = 'Solde insuffisant : il te manque ' + dots(1000 - bal) + ' FCFA. Dépose de l’argent dans ton Wallet (Profil, Déposer).'; $('#fpPin', ov).style.display = 'none'; var g = $('#fpGo', ov); g.disabled = true; g.style.opacity = '.5'; }
-    }).catch(function () { var be = $('#fpBal', ov); if (be) be.style.display = 'none'; });
-    $('#fpGo', ov).addEventListener('click', function () {
+    go.addEventListener('click', function () {
       var pin = $('#fpPin', ov).value, err = $('#fpErr', ov);
-      if (pin.length !== 6) { err.textContent = 'Entre ton code secret à 6 chiffres.'; return; }
+      if (pin.length !== 6) { err.style.color = '#E74C3C'; err.textContent = 'Entre ton code secret à 6 chiffres.'; return; }
       err.style.color = '#999'; err.textContent = 'Achat en cours…';
-      apiFetch(inLive ? '/api/lives/' + id + '/flames/buy' : '/api/flames/buy', { method: 'POST', body: JSON.stringify({ pin: pin }) })
+      apiFetch(inLive ? '/api/lives/' + id + '/flames/buy' : '/api/flames/buy', { method: 'POST', body: JSON.stringify({ pin: pin, pack: PACKS[chosen][0] }) })
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          if (d && d.success) { if (live && inLive && live.id === id) { live.credit = d.credit; paintFlLabel(); } var bc = $('#bpCredit'); if (bc) bc.textContent = d.credit; ov.remove(); showAlert('10 flammes ajoutées. Continue de taper sur la flamme !', 'success'); try { loadWallet(); } catch (e) {} }
-          else { err.style.color = '#E74C3C'; err.textContent = (d && d.message) || 'Erreur, réessaie.'; }
+          if (d && d.success) {
+            if (live && inLive && live.id === id) { live.credit = d.credit; paintFlLabel(); }
+            var bc = $('#bpCredit'); if (bc) bc.textContent = d.credit;
+            ov.remove(); showAlert(PACKS[chosen][0] + ' flammes ajoutées.', 'success'); try { loadWallet(); } catch (e) {}
+          } else { err.style.color = '#E74C3C'; err.textContent = (d && d.message) || 'Erreur, réessaie.'; }
         }).catch(function () { err.style.color = '#E74C3C'; err.textContent = 'Erreur réseau.'; });
     });
   }
+  window.blkOpenFlamePack = openFlamePack; window.blkLoadProfStats = function () { try { loadProfStats(); } catch (e) {} };
 
   function poll() {
     if (!live || live.over) return;
@@ -1755,10 +1766,7 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     apiFetch('/api/wallet/' + currentUserId).then(function (r) { return r.json(); }).then(function (w) {
       var bal = Number(w && w.balance) || 0, be = $('#rsBal', ov); if (!be) return;
       if (bal >= total) { be.style.color = '#2ECC71'; be.textContent = 'Ton solde : ' + dots(bal) + ' FCFA. Entre ton code secret pour payer.'; }
-      else {
-        be.style.color = '#E74C3C'; be.textContent = 'Solde insuffisant : il te manque ' + dots(total - bal) + ' FCFA. Dépose de l’argent dans ton Wallet (Profil, Déposer).';
-        $('#rsPin', ov).style.display = 'none'; var g = $('#rsGo', ov); g.disabled = true; g.style.opacity = '.5';
-      }
+      else { be.style.display = 'none'; }
     }).catch(function () { var be = $('#rsBal', ov); if (be) be.style.display = 'none'; });
     $('#rsPin', ov).addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 6); });
     $('#rsGo', ov).addEventListener('click', function () {
@@ -1784,6 +1792,7 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
   }
 
   function ensureProfStats() {
+    return;
     var card = $('#btnFlameInfo'); if (!card || $('#blkProfStats')) return;
     var d = document.createElement('div'); d.id = 'blkProfStats';
     d.innerHTML = '<div class="bps"><div class="bps-i"><b id="bpFollowers">0</b><span>Abonnés</span></div><div class="bps-i"><b id="bpFollowing">0</b><span>Abonnements</span></div><div class="bps-i"><b id="bpCredit">0</b><span>Flammes achetées</span></div></div>' +
@@ -1793,7 +1802,6 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
   }
   function loadProfStats() {
     if (typeof currentUserId === 'undefined' || !currentUserId) return;
-    ensureProfStats();
     apiFetch('/api/follow/stats/' + currentUserId).then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.success) { var a = $('#bpFollowers'), b = $('#bpFollowing'); if (a) a.textContent = d.followers; if (b) b.textContent = d.following; }
     }).catch(function () {});
@@ -1828,4 +1836,59 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     .observe(document.body, { childList: true, subtree: true });
   run();
   window.blkWatchLive = watchLive;
+})();
+
+
+/* ===================== v11 : boutons en relief, vibration à chaque clic, message « pas assez de frais » ===================== */
+(function () {
+  'use strict';
+  var st = document.createElement('style');
+  st.textContent =
+    ':root{--edgeA:color-mix(in srgb,var(--accent) 66%,#000);--edgeG:color-mix(in srgb,var(--accent3) 66%,#000);--edgeN:color-mix(in srgb,var(--border) 70%,#000)}' +
+    'body .btn,body .icon-btn,body .wallet-btn,body .blk-row,body .onboard-btn-main,body .wa-btn,body .blk-wa-btn,body .blk-chip,body .blk-follow,body .bl-follow,body .bl-x,body .bl-send,body .bl-add,body .bl-res,body .bl-buy,body .bl-flame,body .blk-livebtn,body .blk-startlive,body .gender-filters button,body .chat-send-btn,body .bli-back,body .fp-pack,body .blk-sp-cta{' +
+      '--edge:var(--edgeN);box-shadow:0 4px 0 var(--edge),0 9px 14px rgba(0,0,0,.10)!important;transition:transform .07s ease,box-shadow .07s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+    'body .btn:not(.btn-outline):not(.btn-success),body .bl-follow:not(.on),body .bl-send,body .bl-res,body .chat-send-btn,body .blk-follow:not(.on),body .fp-pack.on{--edge:var(--edgeA)}' +
+    'body .btn-success,body .wa-btn,body .blk-wa-btn{--edge:var(--edgeG)}' +
+    'body .onboard-btn-main{--edge:rgba(0,0,0,.22)}body .bl-x,body .bl-flame,body .bl-follow.on{--edge:rgba(0,0,0,.42)}' +
+    'body .bl-add,body .bl-buy,body .blk-sp-cta{--edge:#c9c9c9}' +
+    'body .btn:active,body .icon-btn:active,body .wallet-btn:active,body .blk-row:active,body .onboard-btn-main:active,body .wa-btn:active,body .blk-wa-btn:active,body .blk-chip:active,body .blk-follow:active,body .bl-follow:active,body .bl-x:active,body .bl-send:active,body .bl-add:active,body .bl-res:active,body .bl-buy:active,body .bl-flame:active,body .blk-livebtn:active,body .blk-startlive:active,body .gender-filters button:active,body .chat-send-btn:active,body .bli-back:active,body .fp-pack:active,body .blk-sp-cta:active{' +
+      'transform:translateY(4px)!important;box-shadow:0 0 0 var(--edge),0 2px 4px rgba(0,0,0,.14)!important}';
+  document.head.appendChild(st);
+
+  // ---- vibration légère à chaque clic (Android : vibrate ; iPhone récent : astuce « interrupteur »)
+  var hl = null;
+  function ensureSwitch() {
+    if (hl) return hl;
+    hl = document.createElement('label'); hl.setAttribute('aria-hidden', 'true'); hl.style.display = 'none';
+    var inp = document.createElement('input'); inp.type = 'checkbox'; inp.setAttribute('switch', ''); hl.appendChild(inp);
+    document.body.appendChild(hl); return hl;
+  }
+  var lastTap = 0;
+  function haptic() {
+    var n = Date.now(); if (n - lastTap < 60) return; lastTap = n;
+    try { if (navigator.vibrate) { navigator.vibrate(12); return; } ensureSwitch().click(); } catch (e) {}
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest && e.target.closest('button,.btn,.follow-btn,.tab-item');
+    if (t && !t.disabled) haptic();
+  }, true);
+
+  // ---- « Pas assez de frais » quand on essaie d'acheter sans assez d'argent
+  var _a = window.apiFetch;
+  window.apiFetch = function (url, options) {
+    var p = _a(url, options), m = ((options && options.method) || 'GET').toUpperCase();
+    if (m === 'POST' && (url === '/api/orders/create' || /\/reserve$/.test(url))) {
+      return p.then(function (res) {
+        return res.clone().json().then(function (d) {
+          if (d && d.success === false && /insuffisant/i.test(d.message || '')) {
+            var miss = d.difference || ((d.required || 0) - (d.balance || 0));
+            d.message = 'Pas assez de frais' + (miss > 0 ? ' : il te manque ' + String(miss).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' FCFA.' : '.');
+            return new Response(JSON.stringify(d), { status: res.status, headers: { 'Content-Type': 'application/json' } });
+          }
+          return res;
+        }).catch(function () { return res; });
+      });
+    }
+    return p;
+  };
 })();
