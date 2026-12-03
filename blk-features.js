@@ -964,7 +964,7 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     function row(id, t) { return '<button class="blk-row" id="' + id + '"><span>' + t + '</span><span class="ch">›</span></button>'; }
     var ov = document.createElement('div'); ov.id = 'blkSettings'; ov.className = 'blk-sheet-ov';
     ov.innerHTML = '<div class="blk-sheet"><div class="blk-sheet-h"><strong>Paramètres</strong><button class="blk-x" id="bsClose">✕</button></div>' +
-      '<div class="bps"><div class="bps-i"><b id="bpFollowers">0</b><span>Abonnés</span></div><div class="bps-i"><b id="bpFollowing">0</b><span>Abonnements</span></div><div class="bps-i"><b id="bpCredit">0</b><span>Flammes</span></div></div>' + row('bsFlames', 'Acheter des flammes') + row('bsPin', 'Changer le code secret') + row('bsCover', 'Photo d’arrière-plan du profil') + (cover ? row('bsCoverX', 'Retirer l’arrière-plan') : '') +
+      '<div class="bps"><div class="bps-i"><b id="bpFollowers">0</b><span>Abonnés</span></div><div class="bps-i"><b id="bpFollowing">0</b><span>Abonnements</span></div><div class="bps-i"><b id="bpCredit">0</b><span>Flammes</span></div></div>' + '<div class="blk-row-theme"><span>Thème</span><button class="icon-btn" id="bsTheme" type="button" aria-label="Changer de thème" style="width:46px;height:46px;"></button></div>' + row('bsFlames', 'Acheter des flammes') + row('bsPin', 'Changer le code secret') + row('bsCover', 'Photo d’arrière-plan du profil') + (cover ? row('bsCoverX', 'Retirer l’arrière-plan') : '') +
       '<p class="blk-help2">Un souci avec une commande ou un article ? Clique sur ces boutons pour nous contacter et nous suivre pour les dernières infos.</p>' +
       '<div class="follow-buttons" id="bsSoc" style="display:flex!important;margin:8px 0 6px;"></div>' +
       '<button class="btn btn-danger" id="bsLogout" style="margin-top:14px;">Déconnexion</button>' +
@@ -973,6 +973,12 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     $$('#pageProfile .follow-buttons a').forEach(function (a) { $('#bsSoc', ov).appendChild(a.cloneNode(true)); });
     if (window.blkLoadProfStats) window.blkLoadProfStats();
     $('#bsFlames', ov).addEventListener('click', function () { ov.remove(); if (window.blkOpenFlamePack) window.blkOpenFlamePack(); });
+    var tb = $('#bsTheme', ov);
+    var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+    var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>';
+    function paintTheme() { tb.innerHTML = document.body.classList.contains('dark') ? SUN : MOON; }
+    paintTheme();
+    tb.addEventListener('click', function () { applyTheme(document.body.classList.contains('dark') ? 'light' : 'dark'); paintTheme(); });
     function close() { ov.remove(); }
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
     $('#bsClose', ov).addEventListener('click', close);
@@ -1891,4 +1897,54 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     }
     return p;
   };
+})();
+
+
+/* ===================== v12 : flocons de neige (cadre de l'accueil + chargement) ===================== */
+(function () {
+  'use strict';
+  var st = document.createElement('style');
+  st.textContent = '.blk-snow{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3}' +
+    '.blk-row-theme{display:flex;align-items:center;justify-content:space-between;background:var(--input-bg);border-radius:16px;padding:8px 8px 8px 16px;margin-bottom:8px;font-size:15px;font-weight:600;color:var(--text)}';
+  document.head.appendChild(st);
+
+  function startSnow(host, count, big) {
+    if (!host || host.__snow) return; host.__snow = true;
+    var cv = document.createElement('canvas'); cv.className = 'blk-snow'; cv.setAttribute('aria-hidden', 'true');
+    host.insertBefore(cv, host.firstChild);
+    var ctx = cv.getContext('2d'), flakes = [], W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1);
+    function size() {
+      var r = host.getBoundingClientRect(), w = Math.round(r.width), h = Math.round(r.height);
+      if (w !== W || h !== H) { W = w; H = h; cv.width = Math.max(1, W * dpr); cv.height = Math.max(1, H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+      return r;
+    }
+    function make(initial) {
+      var k = big ? 1.4 : 1;
+      return { x: Math.random() * (W || 300), y: initial ? Math.random() * (H || 150) : -8, r: (1.2 + Math.random() * 2.6) * k, vy: .35 + Math.random() * .9, vx: (Math.random() - .5) * .3, ph: Math.random() * 6.28, sw: .4 + Math.random() * .8, a: .55 + Math.random() * .4 };
+    }
+    size(); for (var i = 0; i < count; i++) flakes.push(make(true));
+    function frame(t) {
+      if (!host.isConnected) return;
+      requestAnimationFrame(frame);
+      if (document.hidden || !host.getClientRects().length) return;
+      var r = size(); if (r.bottom < 0 || r.top > (window.innerHeight || 800)) return;
+      ctx.clearRect(0, 0, W, H);
+      for (var j = 0; j < flakes.length; j++) {
+        var f = flakes[j];
+        f.x += f.vx + Math.sin(t / 900 * f.sw + f.ph) * .35; f.y += f.vy;
+        if (f.y > H + 8) { flakes[j] = f = make(false); f.x = Math.random() * W; }
+        if (f.x < -6) f.x = W + 4; else if (f.x > W + 6) f.x = -4;
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fillStyle = 'rgba(255,255,255,' + f.a + ')'; ctx.fill();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function run() {
+    startSnow(document.querySelector('.promo-banner'), 34, false);   // le cadre de l'accueil
+    startSnow(document.getElementById('blkSplash'), 70, true);       // chargement
+    startSnow(document.getElementById('blkIntro'), 80, true);        // écran de démarrage
+  }
+  new MutationObserver(function () { try { run(); } catch (e) { console.warn('blk-features v12:', e); } }).observe(document.body, { childList: true, subtree: true });
+  run();
 })();
