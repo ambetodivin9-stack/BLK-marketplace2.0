@@ -1304,6 +1304,7 @@ app.post('/api/orders/confirm', authenticate, async (req, res) => {
     const amountToSeller = order.amount - sellerCommission;
     const adminTotal = buyerCommission + sellerCommission;
 
+    let sellerGetsOut = amountToSeller, sharePaid = 0, taskTo = null;
     await db.runTransaction(async (t) => {
       const freshOrderDoc = await t.get(orderRef);
       if (freshOrderDoc.data().status !== 'en attente de confirmation') throw new Error('ORDER_ALREADY_PROCESSED');
@@ -1317,7 +1318,16 @@ app.post('/api/orders/confirm', authenticate, async (req, res) => {
       const adminExists = adminDoc.exists;
       const adminBalance = adminExists ? (adminDoc.data().walletBalance || 0) : 0;
 
-      t.update(sellerRef, { walletBalance: sellerBalance + amountToSeller });
+      // Mini entreprise : si une tâche de livraison a été envoyée, le livreur reçoit 25 % ou 50 % de la part du vendeur
+      const fo = freshOrderDoc.data();
+      const task = fo.deliveryTask && fo.deliveryTask.toUserId ? fo.deliveryTask : null;
+      const share = task ? Math.round(amountToSeller * (Number(task.percent) || 25) / 100) : 0;
+      const sellerGets = amountToSeller - share;
+      let delRef = null, delBalance = 0;
+      if (task) { delRef = db.collection('users').doc(task.toUserId); const dd = await t.get(delRef); delBalance = dd.data()?.walletBalance || 0; }
+      sellerGetsOut = sellerGets; sharePaid = share; taskTo = task ? task.toUserId : null;
+      t.update(sellerRef, { walletBalance: sellerBalance + sellerGets });
+      if (task && delRef) t.update(delRef, { walletBalance: delBalance + share });
 
       if (!adminExists) {
         t.set(adminRef, {
@@ -1342,7 +1352,7 @@ app.post('/api/orders/confirm', authenticate, async (req, res) => {
         buyerConfirmed: true,
         buyerConfirmedAt: new Date(),
         confirmations,
-        sellerReceived: amountToSeller,
+        sellerReceived: sellerGets, deliveryPaid: share, deliveryTo: task ? task.toUserId : null,
         adminCommission: adminTotal,
         adminReceived: adminTotal,
         adminPhone: ADMIN_PHONE
@@ -1350,7 +1360,8 @@ app.post('/api/orders/confirm', authenticate, async (req, res) => {
     });
 
     invalidateArticlesCache();
-    await db.collection('notifications').add({ userId: order.sellerId, message: `Vente confirmee ! ${amountToSeller} FCFA credites sur ton wallet.`, type: 'sale_confirmed', read: false, orderId, createdAt: new Date() });
+    await db.collection('notifications').add({ userId: order.sellerId, message: `Vente confirmee ! ${sellerGetsOut} FCFA credites sur ton wallet.`, type: 'sale_confirmed', read: false, orderId, createdAt: new Date() });
+    if (taskTo && sharePaid > 0) await db.collection('notifications').add({ userId: taskTo, message: `Livraison confirmee ! ${sharePaid} FCFA credites sur ton wallet.`, type: 'sale_confirmed', read: false, orderId, createdAt: new Date() });
     await db.collection('notifications').add({ userId: order.buyerId, message: `Commande #${orderId.slice(0,8)} confirmee avec succes.`, type: 'order_confirmed', read: false, orderId, createdAt: new Date() });
 
     // La commission (achat + vente) vient d'être créditée sur le wallet admin.
@@ -1994,6 +2005,22 @@ if (firebaseReady) {
 process.on('unhandledRejection', (reason) => {
   console.error('Promesse rejetée non gérée (ignorée, le serveur continue de tourner):', reason);
 });
+
+// ==================== VÉRIFICATION DU CODE SECRET (changer de compte) ====================
+app.post('/api/auth/pin/verify', authLimiter, authenticate, async (req, res) => {
+  if (!firebaseReady) return res.status(500).json({ success: false, message: 'Service indisponible' });
+  try {
+    const ref = db.collection('users').doc(req.userId);
+    const snap = await ref.get(); const d = snap.data() || {};
+    if (!d.pinHash) return res.json({ success: true, noPin: true });
+    const r = await verifyUserPin(ref, d, req.body.pin);
+    if (!r.ok) return pinFailure(res, r);
+    res.json({ success: true });
+  } catch (error) { sendServerError(res, 'auth/pin/verify', error); }
+});
+
+// ==================== MINI ENTREPRISES ====================
+require('./groups')(app, { admin, getDb: () => db, isReady: () => firebaseReady, authenticate, push: (uid, p) => sendPushToUser(uid, p) });
 
 // ==================== LIVES ====================
 require('./live')(app, {

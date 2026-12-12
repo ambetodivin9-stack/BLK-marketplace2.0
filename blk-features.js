@@ -964,7 +964,7 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     function row(id, t) { return '<button class="blk-row" id="' + id + '"><span>' + t + '</span><span class="ch">›</span></button>'; }
     var ov = document.createElement('div'); ov.id = 'blkSettings'; ov.className = 'blk-sheet-ov';
     ov.innerHTML = '<div class="blk-sheet"><div class="blk-sheet-h"><strong>Paramètres</strong><button class="blk-x" id="bsClose">✕</button></div>' +
-      '<div class="bps"><div class="bps-i"><b id="bpFollowers">0</b><span>Abonnés</span></div><div class="bps-i"><b id="bpFollowing">0</b><span>Abonnements</span></div><div class="bps-i"><b id="bpCredit">0</b><span>Flammes</span></div></div>' + '<div class="blk-row-theme"><span>Thème</span><button class="icon-btn" id="bsTheme" type="button" aria-label="Changer de thème" style="width:46px;height:46px;"></button></div>' + row('bsFlames', 'Acheter des flammes') + row('bsPin', 'Changer le code secret') + row('bsCover', 'Photo d’arrière-plan du profil') + (cover ? row('bsCoverX', 'Retirer l’arrière-plan') : '') +
+      '<div class="bps"><div class="bps-i"><b id="bpFollowers">0</b><span>Abonnés</span></div><div class="bps-i"><b id="bpFollowing">0</b><span>Abonnements</span></div><div class="bps-i"><b id="bpCredit">0</b><span>Flammes</span></div></div>' + '<div class="blk-row-theme"><span>Thème</span><button class="icon-btn" id="bsTheme" type="button" aria-label="Changer de thème" style="width:46px;height:46px;"></button></div>' + row('bsLang', 'Langue') + row('bsAcc', 'Changer de compte') + row('bsGrp', 'Créer une mini entreprise') + row('bsFlames', 'Acheter des flammes') + row('bsPin', 'Changer le code secret') + row('bsCover', 'Photo d’arrière-plan du profil') + (cover ? row('bsCoverX', 'Retirer l’arrière-plan') : '') +
       '<p class="blk-help2">Un souci avec une commande ou un article ? Clique sur ces boutons pour nous contacter et nous suivre pour les dernières infos.</p>' +
       '<div class="follow-buttons" id="bsSoc" style="display:flex!important;margin:8px 0 6px;"></div>' +
       '<button class="btn btn-danger" id="bsLogout" style="margin-top:14px;">Déconnexion</button>' +
@@ -973,6 +973,10 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
     $$('#pageProfile .follow-buttons a').forEach(function (a) { $('#bsSoc', ov).appendChild(a.cloneNode(true)); });
     if (window.blkLoadProfStats) window.blkLoadProfStats();
     $('#bsFlames', ov).addEventListener('click', function () { ov.remove(); if (window.blkOpenFlamePack) window.blkOpenFlamePack(); });
+    $('#bsLang', ov).addEventListener('click', function () { ov.remove(); if (window.blkOpenLang) window.blkOpenLang(); });
+    $('#bsAcc', ov).addEventListener('click', function () { ov.remove(); if (window.blkOpenAccounts) window.blkOpenAccounts(); });
+    var gb = $('#bsGrp', ov); if (window.blkHasOwnGroup && window.blkHasOwnGroup()) { var gs = gb.querySelector('span'); if (gs) gs.textContent = 'Ma mini entreprise'; }
+    gb.addEventListener('click', function () { ov.remove(); if (window.blkOpenGroupCreate) window.blkOpenGroupCreate(); });
     var tb = $('#bsTheme', ov);
     var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
     var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>';
@@ -1942,9 +1946,716 @@ window.BLK_IMG = {"flamme": "data:image/webp;base64,UklGRiYgAABXRUJQVlA4WAoAAAAQ
 
   function run() {
     startSnow(document.querySelector('.promo-banner'), 34, false);   // le cadre de l'accueil
-    startSnow(document.getElementById('blkSplash'), 70, true);       // chargement
-    startSnow(document.getElementById('blkIntro'), 80, true);        // écran de démarrage
   }
   new MutationObserver(function () { try { run(); } catch (e) { console.warn('blk-features v12:', e); } }).observe(document.body, { childList: true, subtree: true });
   run();
+})();
+
+/* ===================== v13a : cartes sans cœur, squelette de chargement, langues, logo transparent ===================== */
+(function () {
+  'use strict';
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function esc(s) { return escapeHtml(s); }
+  function dots(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function sheet(html) {
+    var ov = document.createElement('div'); ov.className = 'blk-sheet-ov'; ov.style.zIndex = 9800;
+    ov.innerHTML = '<div class="blk-sheet">' + html + '</div>'; document.body.appendChild(ov);
+    ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
+    return ov;
+  }
+  // La mascotte BLK avec l'explication « comment ça marche » à côté
+  function mh(title, text) { return '<div class="mh"><img src="mascot.png" alt="" onerror="this.style.display=\'none\'"><div class="mh-b"><b>' + esc(title) + '</b><span>' + esc(text) + '</span></div></div>'; }
+  window.__blk = { $: $, $$: $$, esc: esc, dots: dots, sheet: sheet, mh: mh };
+
+  var css = [
+    '.pcard{break-inside:avoid;-webkit-column-break-inside:avoid;margin-bottom:12px;background:#2a2a2a;border-radius:26px;padding:7px 7px 9px;box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:pointer;display:block;color:#fff;-webkit-tap-highlight-color:transparent;transition:transform .12s}',
+    '.pcard:active{transform:scale(.97)}',
+    '.pc-img{position:relative;border-radius:19px;overflow:hidden;background:#ececec;min-height:110px}',
+    '.pcard .pc-img img{width:100%;height:auto;display:block;object-fit:contain}',
+    '.pc-img.fx{height:var(--h)}.pc-img.fx img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}',
+    '.pc-ov{opacity:0;transition:opacity .6s ease}',
+    '.pc-dots{position:absolute;bottom:6px;left:0;right:0;display:flex;justify-content:center;gap:4px;pointer-events:none;z-index:3}',
+    '.pc-dots i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.7);box-shadow:0 0 3px rgba(0,0,0,.4);transition:all .3s}.pc-dots i.on{background:#fff;width:13px;border-radius:3px}',
+    '.pc-info{padding:9px 6px 0}',
+    '.pc-t{font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.pc-s{font-size:12px;color:#c9c9c9;margin-top:1px}',
+    '.pc-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;padding:8px 2px 0 6px}',
+    '.pc-price{font-size:19px;font-weight:800;line-height:1;letter-spacing:-.3px}.pc-price small{font-size:11px;font-weight:700;margin-left:3px;opacity:.85}',
+    '.pc-bag{width:40px;height:40px;border-radius:13px;border:none;background:#f3f3f3;color:#1d1d1d;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;padding:0}.pc-bag svg{width:21px;height:21px}.pc-bag:active{transform:scale(.92)}',
+    '.pk-wrap{display:flex;gap:10px;column-span:all}.pk-col{flex:1;display:flex;flex-direction:column;gap:10px}',
+    '.pk{border-radius:28px;background:linear-gradient(180deg,#dcdcd8,#ecece8);position:relative;overflow:hidden}',
+    'body.dark .pk{background:linear-gradient(180deg,#7a7b76,#a6a7a0)}',
+    '.pk::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.3) 50%,transparent 70%);transform:translateX(-100%);animation:pkShim 1.4s infinite}',
+    '@keyframes pkShim{to{transform:translateX(100%)}}',
+    '.mh{display:flex;gap:10px;align-items:center;background:var(--input-bg);border-radius:18px;padding:10px 12px;margin-bottom:12px}',
+    '.mh img{width:58px;height:auto;flex-shrink:0;animation:mhFloat 2.4s ease-in-out infinite}',
+    '.mh-b{font-size:13px;line-height:1.45;color:var(--text)}.mh-b b{display:block;color:var(--accent);margin-bottom:2px;font-size:13.5px}',
+    '@keyframes mhFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}',
+    '.brand-logo-img{background:transparent!important;border-radius:0!important;padding:0!important;box-shadow:none!important;object-fit:contain!important}',
+    '.onboard-logo,.onboard-logo-welcome{background:transparent!important;border-radius:0!important;padding:0!important;filter:brightness(0) invert(1) drop-shadow(0 6px 18px rgba(0,0,0,.28))!important}',
+    '.blk-lang-opt{display:flex;align-items:center;justify-content:space-between;width:100%;background:var(--input-bg);border:2px solid transparent;border-radius:16px;padding:14px 16px;margin-bottom:8px;font-size:15px;font-weight:700;color:var(--text);font-family:inherit;cursor:pointer}',
+    '.blk-lang-opt.on{border-color:var(--accent)}.blk-lang-opt em{font-style:normal;color:var(--accent);font-size:13px}'
+  ].join('\n');
+  var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  // ---------------------------------------------------------------- cartes d'articles (sans cœur)
+  var BAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9h11l1 11h-13z"/><path d="M9 9a3 3 0 0 1 6 0"/><path d="M12 17.2v-4.4M10.2 14.5 12 12.7l1.8 1.8"/></svg>';
+  var CATLAB = { perruques: 'Perruques', robes: 'Robes', hauts: 'Hauts', bas: 'Bas', chaussures: 'Chaussures', sacs: 'Sacs', bijoux: 'Bijoux', cosmetiques: 'Cosmétiques', accessoires: 'Accessoires' };
+  function nrm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }
+  function getScope() { try { return localStorage.getItem('blk_scope') || 'mine'; } catch (e) { return 'mine'; } }
+  function tms(p) { try { var d = parseServerDate(p.createdAt); return d ? d.getTime() : 0; } catch (e) { return 0; } }
+  function pickFeatured(f) {
+    var by = {};
+    f.forEach(function (p) { if ((p.sellerFlames || 0) > 0 && (!by[p.sellerId] || tms(p) > tms(by[p.sellerId]))) by[p.sellerId] = p; });
+    var arr = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.sellerFlames - a.sellerFlames; }).slice(0, 9);
+    var bucket = Math.floor(Date.now() / (30 * 60 * 1000)), out = [];
+    for (var i = 0; i < Math.min(3, arr.length); i++) out.push(arr[(bucket + i) % arr.length]);
+    return out;
+  }
+  function imagesOf(p) {
+    var l = []; if (p && p.image) l.push(p.image);
+    if (p && Array.isArray(p.images)) p.images.forEach(function (u) { if (u && l.indexOf(u) === -1) l.push(u); });
+    return l.slice(0, 8);
+  }
+  function setupSlides(card, imgs) {
+    var box = $('.pc-img', card), base = $('img', box); if (!base) return;
+    var dotsEl = document.createElement('div'); dotsEl.className = 'pc-dots';
+    dotsEl.innerHTML = imgs.map(function (_, i) { return '<i' + (i === 0 ? ' class="on"' : '') + '></i>'; }).join(''); box.appendChild(dotsEl);
+    var ov = document.createElement('img'); ov.className = 'pc-ov'; ov.alt = ''; box.appendChild(ov);
+    function lock() { var h = base.offsetHeight; if (h > 20) { box.style.setProperty('--h', h + 'px'); box.classList.add('fx'); } }
+    if (base.complete) lock(); else base.addEventListener('load', lock);
+    card._sl = { imgs: imgs, i: 0, base: base, ov: ov, dots: dotsEl };
+  }
+  function advance(card) {
+    var s = card._sl; if (!s || s.busy) return; s.busy = true;
+    var n = (s.i + 1) % s.imgs.length, url = s.imgs[n];
+    s.ov.onload = function () {
+      s.ov.onload = null; s.ov.style.opacity = 1;
+      setTimeout(function () { s.base.src = url; s.ov.style.opacity = 0; s.i = n; s.busy = false; var d = s.dots.children; for (var k = 0; k < d.length; k++) d[k].className = k === n ? 'on' : ''; }, 650);
+    };
+    s.ov.onerror = function () { s.busy = false; };
+    s.ov.src = url;
+  }
+  setInterval(function () {
+    if (document.hidden) return;
+    $$('#productsGrid .pcard').forEach(function (c) {
+      if (!c._sl) return; var r = c.getBoundingClientRect(); if (r.bottom < 0 || r.top > (window.innerHeight || 800)) return;
+      setTimeout(function () { advance(c); }, Math.random() * 1000);
+    });
+  }, 3200);
+
+  function skeleton() {
+    var grid = $('#productsGrid'); if (!grid) return;
+    var cols = [[0.95, 1.5, 1.15], [1.6, 1.25, 1.0]];
+    grid.innerHTML = '<div class="pk-wrap">' + cols.map(function (c) { return '<div class="pk-col">' + c.map(function (r) { return '<div class="pk" style="aspect-ratio:1/' + r + '"></div>'; }).join('') + '</div>'; }).join('') + '</div>';
+    var e = $('#emptyHome'); if (e) e.style.display = 'none';
+  }
+  window.blkSkeleton = skeleton;
+
+  window.renderProducts = function () {
+    var grid = $('#productsGrid'), empty = $('#emptyHome'); if (!grid) return;
+    var f = (allProducts || []).slice(), u = currentUser || {};
+    if (selectedCategory !== 'all') f = f.filter(function (p) { return p.category === selectedCategory; });
+    if (selectedGender !== 'all') f = f.filter(function (p) { return p.targetGender === selectedGender || p.targetGender === 'unisexe'; });
+    var si = $('#searchInput'), q = si ? si.value.toLowerCase() : '';
+    if (q) f = f.filter(function (p) { return p.title && p.title.toLowerCase().indexOf(q) >= 0; });
+    if (u.country) {
+      if (getScope() === 'mine') f = f.filter(function (p) { return !p.country || nrm(p.country) === nrm(u.country); });
+      f = f.map(function (p, i) {
+        var s = (p.country && nrm(p.country) === nrm(u.country)) ? ((p.city && u.city && nrm(p.city) === nrm(u.city)) ? 2 : 1) : 0;
+        return { p: p, i: i, s: s };
+      }).sort(function (a, b) { return b.s - a.s || ((b.p.sellerFlames || 0) - (a.p.sellerFlames || 0)) || a.i - b.i; }).map(function (x) { return x.p; });
+    } else {
+      f = f.map(function (p, i) { return { p: p, i: i }; }).sort(function (a, b) { return ((b.p.sellerFlames || 0) - (a.p.sellerFlames || 0)) || a.i - b.i; }).map(function (x) { return x.p; });
+    }
+    var feat = (selectedCategory === 'all' && !q) ? pickFeatured(f) : [];
+    var list = feat.concat(f.filter(function (p) { return feat.indexOf(p) < 0; }));
+    grid.innerHTML = '';
+    if (!list.length) { empty.style.display = 'block'; return; }
+    empty.style.display = 'none';
+    list.forEach(function (p) {
+      var imgs = imagesOf(p), own = p.sellerId === currentUserId;
+      var card = document.createElement('div'); card.className = 'pcard';
+      card.innerHTML = '<div class="pc-img">' + safeImgTag(imgs[0] || PLACEHOLDER_IMAGE, p.title) + '</div>' +
+        '<div class="pc-info"><div class="pc-t">' + esc(p.title || '') + '</div><div class="pc-s">' + esc(CATLAB[p.category] || p.category || '') + '</div></div>' +
+        '<div class="pc-foot"><div class="pc-price">' + dots(p.price) + '<small>FCFA</small></div><button class="pc-bag" type="button" aria-label="Acheter">' + BAG + '</button></div>';
+      card.addEventListener('click', function () { openProductFullscreen(p); });
+      $('.pc-bag', card).addEventListener('click', function (e) { e.stopPropagation(); if (own) openProductFullscreen(p); else showCheckoutModal(p); });
+      if (imgs.length > 1) setupSlides(card, imgs);
+      grid.appendChild(card);
+    });
+  };
+  var _lp = window.loadProducts;
+  if (typeof _lp === 'function') window.loadProducts = function () { var g = $('#productsGrid'); if (g && !g.querySelector('.pcard')) skeleton(); return _lp.apply(this, arguments); };
+  if (typeof authToken !== 'undefined' && authToken && $('#productsGrid') && !$('#productsGrid .pcard')) skeleton();
+
+  // ---------------------------------------------------------------- logo transparent (accueil + écrans d'accueil)
+  function logos() {
+    var b = $('#brandLogoImg'); if (b && b.getAttribute('src') !== '/logo-transparent.png') b.setAttribute('src', '/logo-transparent.png');
+    ['onbLogoImg', 'onbWelcomeLogoImg'].forEach(function (id) { var el = document.getElementById(id); if (el && el.getAttribute('src') !== '/logo-transparent.png') { el.setAttribute('src', '/logo-transparent.png'); el.style.borderRadius = '0'; } });
+  }
+
+  // ---------------------------------------------------------------- langues : français, anglais, lingala
+  var LANG = 'fr'; try { LANG = localStorage.getItem('blk_lang') || 'fr'; } catch (e) {}
+  var EN = {
+    'Accueil': 'Home', 'Magasin': 'Shop', 'Messages': 'Messages', 'Commandes': 'Orders', 'Profil': 'Profile',
+    'Rechercher un article ou un vendeur...': 'Search for an item or a seller...', 'Tous': 'All', 'Hommes': 'Men', 'Femmes': 'Women', 'Enfants': 'Kids',
+    'Perruques': 'Wigs', 'Robes': 'Dresses', 'Hauts': 'Tops', 'Bas': 'Bottoms', 'Chaussures': 'Shoes', 'Sacs': 'Bags', 'Bijoux': 'Jewelry', 'Cosmétiques': 'Cosmetics', 'Accessoires': 'Accessories',
+    '🌍 Tout': '🌍 All', 'Aucun article': 'No items', 'Mon Magasin': 'My Shop', 'Publier un article': 'Post an item', 'Articles vendus': 'Items sold', 'Articles publiés': 'Items posted',
+    "Chiffre d'affaires": 'Revenue', 'Messagerie': 'Messaging', 'Aucune discussion': 'No conversations', 'Mes Commandes': 'My Orders', 'Aucune commande': 'No orders', 'Mon achat': 'My purchase', 'Ma vente': 'My sale',
+    'WALLET BLK': 'BLK WALLET', 'Déposer': 'Deposit', 'Retirer': 'Withdraw', 'Transférer': 'Transfer', 'Flammes': 'Flames', 'Déconnexion': 'Log out', 'Paramètres': 'Settings',
+    'Thème': 'Theme', 'Langue': 'Language', 'Changer de compte': 'Switch account', 'Ajouter un compte': 'Add an account', 'Créer une mini entreprise': 'Create a mini business', 'Ma mini entreprise': 'My mini business',
+    'Acheter des flammes': 'Buy flames', 'Changer le code secret': 'Change secret code', "Photo d'arrière-plan du profil": 'Profile background photo', "Retirer l'arrière-plan": 'Remove background',
+    'Abonnés': 'Followers', 'Abonnements': 'Following', 'Acheter maintenant': 'Buy now', 'Passer commande': 'Place order', 'Confirmer le paiement': 'Confirm payment', 'Annuler': 'Cancel',
+    'Supprimer': 'Delete', 'Message': 'Message', 'Envoyer': 'Send', 'Fermer': 'Close', 'Quitter': 'Leave', 'Terminer': 'End', 'Valider': 'Confirm', 'Suivant': 'Next', 'Commencer': 'Get started',
+    'Connexion': 'Log in', 'Se connecter': 'Log in', "S'inscrire": 'Sign up', 'Créer un compte': 'Create an account', 'Adresse e-mail': 'Email address', 'Mot de passe': 'Password', 'Prénom': 'First name', 'Nom': 'Last name',
+    'EN DIRECT': 'LIVE', "S'abonner": 'Follow', 'Abonné': 'Following', 'Écris un commentaire…': 'Write a comment…', 'Articles du live': 'Live items', 'Réserver': 'Reserve', 'Épuisé': 'Sold out',
+    'Glisse vers la gauche pour voir les articles': 'Swipe left to see the items', "Ajouter l'article en live": 'Add item to the live', 'Connexion au live…': 'Joining the live…', 'Aucun article pour le moment.': 'No items yet.',
+    'Intégrer la mini entreprise': 'Join the mini business', 'Membres': 'Members', 'Chef': 'Leader', 'Accepter': 'Accept', 'Confirmer': 'Confirm', 'Mini entreprise': 'Mini business',
+    'Écris ton message...': 'Write your message...', 'Code secret (6 chiffres)': 'Secret code (6 digits)', 'Montant (FCFA)': 'Amount (FCFA)', 'Numéro de téléphone': 'Phone number', 'Ville': 'City', 'Pays': 'Country',
+    'Livraisons à faire': 'Deliveries to do', 'Comment ça marche ?': 'How does it work?', 'Plusieurs comptes': 'Several accounts', 'Actuel': 'Current', 'Passer à ce compte': 'Switch to this account',
+    "Décris comment ça fonctionne": 'Describe how it works', 'Part du membre qui livre': 'Share for the member who delivers', "J'accepte les conditions de la mini entreprise": 'I accept the mini business conditions',
+    'Quitter la mini entreprise': 'Leave the mini business', 'Supprimer la mini entreprise': 'Delete the mini business', 'Annuler la tâche': 'Cancel the task',
+    'Il est déconseillé de garder ton argent dans le Wallet BLK. Il sert uniquement à garantir et sécuriser tes paiements le temps d\'une transaction — pense à retirer le solde restant vers ton Mobile Money.': 'We advise against keeping your money in the BLK Wallet. It only secures your payments during a transaction — remember to withdraw the remaining balance to your Mobile Money.',
+    'Tu crées ton équipe de vente. Décris les règles, puis choisis la part du livreur. Les vendeurs qui acceptent tes conditions rejoignent ton groupe de messagerie. Quand tu envoies une livraison à un membre, il reçoit ce pourcentage de la vente dès que l\'acheteur confirme.': 'You build your sales team. Describe the rules, then choose the delivery member\'s share. Sellers who accept your conditions join your messaging group. When you send a delivery to a member, they get that percentage of the sale once the buyer confirms.',
+    'Tu peux utiliser plusieurs comptes sur ce téléphone. Touche un compte et entre son code secret pour y passer. Pas encore de 2e compte ? Touche « Ajouter un compte » et inscris-toi.': 'You can use several accounts on this phone. Tap an account and enter its secret code to switch. No second account yet? Tap "Add an account" and sign up.',
+    'Choisis la langue de l\'application. Le français reste la langue par défaut.': 'Choose the app language. French stays the default.'
+  };
+  var LN = {
+    'Accueil': 'Ndako', 'Magasin': 'Magazini', 'Messages': 'Mesaje', 'Commandes': 'Ba komande', 'Profil': 'Profili',
+    'Rechercher un article ou un vendeur...': 'Luka eloko to mosumbusi...', 'Tous': 'Nyonso', 'Hommes': 'Mibali', 'Femmes': 'Basi', 'Enfants': 'Bana',
+    'Perruques': 'Ba perruque', 'Robes': 'Ba robe', 'Chaussures': 'Basapato', 'Sacs': 'Basaki', 'Bijoux': 'Bijou', 'Accessoires': 'Ba accessoire',
+    '🌍 Tout': '🌍 Nyonso', 'Aucun article': 'Eloko moko te', 'Mon Magasin': 'Magazini na ngai', 'Publier un article': 'Pesa eloko', 'Mes Commandes': 'Ba komande na ngai', 'Aucune commande': 'Komande moko te',
+    'Messagerie': 'Mesaje', 'Aucune discussion': 'Lisolo moko te', 'Déposer': 'Kotia', 'Retirer': 'Kobimisa', 'Transférer': 'Kotinda', 'Flammes': 'Bamoto', 'Déconnexion': 'Kobima', 'Paramètres': 'Bibongiseli',
+    'Thème': 'Lolenge', 'Langue': 'Lokota', 'Changer de compte': 'Kobongola konti', 'Ajouter un compte': 'Kobakisa konti', 'Créer une mini entreprise': 'Kosala mini-entreprise', 'Ma mini entreprise': 'Mini-entreprise na ngai',
+    'Acheter des flammes': 'Kosomba bamoto', 'Abonnés': 'Balandi', 'Abonnements': 'Olandi', 'Acheter maintenant': 'Somba sikoyo', 'Passer commande': 'Tinda komande', 'Annuler': 'Kotika',
+    'Envoyer': 'Kotinda', 'Fermer': 'Kokanga', 'Quitter': 'Kobima', 'Valider': 'Kondimisa', 'Suivant': 'Oyo elandi', 'Commencer': 'Kobanda', 'Connexion': 'Kokota', 'Se connecter': 'Kokota',
+    "S'inscrire": 'Kokomisa nkombo', 'Créer un compte': 'Kosala konti', 'Adresse e-mail': 'Adrese ya e-mail', 'Prénom': 'Nkombo ya yambo', 'Nom': 'Nkombo ya libota',
+    'EN DIRECT': 'LIVE', "S'abonner": 'Landa', 'Abonné': 'Olandi', 'Réserver': 'Bomba', 'Épuisé': 'Esili', 'Membres': 'Basangani', 'Chef': 'Mokonzi', 'Accepter': 'Kondima', 'Confirmer': 'Kondimisa',
+    'Intégrer la mini entreprise': 'Kota na mini-entreprise', 'Mini entreprise': 'Mini-entreprise', 'Écris ton message...': 'Koma mesaje na yo...', 'Pays': 'Mboka', 'Ville': 'Engumba',
+    'Livraisons à faire': 'Ba livraison ya kosala', 'Comment ça marche ?': 'Ezali kosala boni?', 'Actuel': 'Sikoyo'
+  };
+  var RULES = [
+    [/^(\d+) abonnés?$/, '$1 follower(s)', '$1 mosangani(ba)'], [/^(\d+) spectateurs?$/, '$1 viewer(s)', '$1 batala'],
+    [/^Reste (\d+)$/, '$1 left', 'Etikali $1'], [/^Plus que (\d+)$/, 'Only $1 left', 'Etikali $1 kaka'], [/^Gratuit : (\d+)\/(\d+)$/, 'Free: $1/$2', 'Ofele : $1/$2'],
+    [/^Il en reste (\d+)$/, '$1 left', 'Etikali $1'], [/^Statut: (.*)$/, 'Status: $1', 'Etat: $1']
+  ];
+  function normKey(s) { return String(s).replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim(); }
+  function trans(fr) {
+    if (LANG === 'fr') return fr;
+    var m = String(fr).match(/^(\s*)([\s\S]*?)(\s*)$/), core = normKey(m[2]); if (!core) return fr;
+    var d = LANG === 'en' ? EN : LN, out = d[core];
+    if (out === undefined) for (var i = 0; i < RULES.length; i++) { var r = RULES[i]; if (r[0].test(core)) { out = core.replace(r[0], LANG === 'en' ? r[1] : r[2]); break; } }
+    return out === undefined ? fr : m[1] + out + m[3];
+  }
+  function tText(n) {
+    var v = n.nodeValue; if (n.__tr !== v) n.__fr = v;
+    var out = trans(n.__fr); if (out !== v) { n.__tr = out; n.nodeValue = out; } else n.__tr = v;
+  }
+  var ATTRS = ['placeholder', 'title', 'aria-label'];
+  function tAttr(el) {
+    ATTRS.forEach(function (a) {
+      var v = el.getAttribute && el.getAttribute(a); if (v === null || v === undefined) return;
+      var k = '__fr_' + a, k2 = '__tr_' + a; if (el[k2] !== v) el[k] = v;
+      var out = trans(el[k]); if (out !== v) { el[k2] = out; el.setAttribute(a, out); } else el[k2] = v;
+    });
+  }
+  function walk(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { tText(root); return; }
+    if (root.nodeType !== 1) return;
+    var tag = root.tagName; if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || root.getAttribute('translate') === 'no') return;
+    tAttr(root);
+    for (var c = root.firstChild; c; c = c.nextSibling) walk(c);
+  }
+  function setLang(l) { LANG = l; try { localStorage.setItem('blk_lang', l); } catch (e) {} document.documentElement.lang = l === 'ln' ? 'ln' : l; walk(document.body); }
+  window.blkSetLang = setLang; window.blkLang = function () { return LANG; };
+  new MutationObserver(function (muts) {
+    if (LANG === 'fr') return;
+    muts.forEach(function (m) {
+      if (m.type === 'characterData') tText(m.target);
+      else if (m.type === 'attributes') tAttr(m.target);
+      else m.addedNodes.forEach(walk);
+    });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  if (LANG !== 'fr') { document.documentElement.lang = LANG; walk(document.body); }
+
+  window.blkOpenLang = function () {
+    var opts = [['fr', 'Français', ''], ['en', 'English', ''], ['ln', 'Lingála', '']];
+    var ov = sheet('<div class="blk-sheet-h"><strong>Langue</strong><button class="blk-x" id="lgX">✕</button></div>' +
+      mh('Comment ça marche ?', 'Choisis la langue de l\'application. Le français reste la langue par défaut.') +
+      opts.map(function (o) { return '<button type="button" class="blk-lang-opt' + (o[0] === LANG ? ' on' : '') + '" data-l="' + o[0] + '" translate="no"><span>' + o[1] + '</span>' + (o[0] === LANG ? '<em>✓</em>' : '') + '</button>'; }).join(''));
+    $('#lgX', ov).addEventListener('click', function () { ov.remove(); });
+    $$('.blk-lang-opt', ov).forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.l); ov.remove(); }); });
+  };
+
+  var pend = false;
+  new MutationObserver(function () { if (!pend) { pend = true; requestAnimationFrame(function () { pend = false; try { logos(); } catch (e) {} }); } }).observe(document.body, { childList: true, subtree: true });
+  logos();
+})();
+
+/* ===================== v13b : changer de compte ===================== */
+(function () {
+  'use strict';
+  var B = window.__blk, $ = B.$, $$ = B.$$, esc = B.esc, sheet = B.sheet, mh = B.mh;
+  function getAccounts() { try { return JSON.parse(localStorage.getItem('blk_accounts') || '[]'); } catch (e) { return []; } }
+  function saveAccounts(l) { try { localStorage.setItem('blk_accounts', JSON.stringify(l)); } catch (e) {} }
+  function upsertCurrent() {
+    if (typeof authToken === 'undefined' || !authToken || typeof currentUserId === 'undefined' || !currentUserId) return;
+    var u = currentUser || {}, l = getAccounts().filter(function (a) { return a.id !== currentUserId; });
+    l.unshift({ id: currentUserId, name: u.name || 'Compte', email: u.email || '', photo: u.photo || '', token: authToken, user: u });
+    saveAccounts(l.slice(0, 5));
+  }
+  var _c = window.commitAuthSuccess;
+  if (typeof _c === 'function') window.commitAuthSuccess = function () { var r = _c.apply(this, arguments); try { upsertCurrent(); localStorage.removeItem('blk_add_account'); } catch (e) {} return r; };
+  upsertCurrent();
+  if (localStorage.getItem('blk_add_account') === '1' && (typeof authToken === 'undefined' || !authToken)) setTimeout(function () { try { goToOnboardScreen('onbRegisterStep1'); } catch (e) {} }, 0);
+
+  function avatar(a) { return a.photo ? safeImgTag(a.photo, a.name, 'width:100%;height:100%;object-fit:cover;') : esc((a.name || '?').charAt(0).toUpperCase()); }
+  function offline() {
+    try { if (authToken) fetch(BACKEND_URL + '/api/users/online', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken }, body: JSON.stringify({ online: false }), keepalive: true }).catch(function () {}); } catch (e) {}
+  }
+  function doSwitch(a) {
+    offline();
+    localStorage.setItem('authToken', a.token); localStorage.setItem('currentUserId', a.id);
+    localStorage.setItem('currentUser', JSON.stringify(a.user || { id: a.id, name: a.name, email: a.email, photo: a.photo }));
+    try { localStorage.removeItem('blk_push_endpoint'); localStorage.removeItem('blk_add_account'); } catch (e) {}
+    location.reload();
+  }
+  function askPin(a) {
+    var ov = sheet('<div class="blk-sheet-h"><strong>' + esc(a.name) + '</strong><button class="blk-x" id="apX">✕</button></div>' +
+      '<p class="note" style="margin-bottom:10px;">Entre le code secret de ce compte.</p>' +
+      '<input class="fld" id="apPin" type="password" inputmode="numeric" maxlength="6" placeholder="Code secret (6 chiffres)" autocomplete="off" style="width:100%;padding:14px;border:1px solid var(--border);border-radius:14px;font-size:16px;background:var(--input-bg);color:var(--text);margin-bottom:10px;">' +
+      '<button class="btn btn-primary" id="apGo">Passer à ce compte</button><div id="apErr" style="margin-top:12px;text-align:center;font-weight:700;color:#E74C3C;min-height:18px;"></div>');
+    $('#apX', ov).addEventListener('click', function () { ov.remove(); });
+    $('#apPin', ov).addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 6); });
+    $('#apGo', ov).addEventListener('click', function () {
+      var pin = $('#apPin', ov).value, err = $('#apErr', ov);
+      if (pin.length !== 6) { err.textContent = 'Entre ton code secret à 6 chiffres.'; return; }
+      err.style.color = '#999'; err.textContent = 'Vérification…';
+      fetch(BACKEND_URL + '/api/auth/pin/verify', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + a.token }, body: JSON.stringify({ pin: pin }) })
+        .then(function (r) { return r.json().then(function (d) { return { s: r.status, d: d }; }); })
+        .then(function (x) {
+          if (x.d && x.d.success) return doSwitch(a);
+          err.style.color = '#E74C3C';
+          if (x.s === 401) err.textContent = 'Session expirée. Déconnecte-toi puis reconnecte-toi à ce compte avec ton e-mail et ton mot de passe.';
+          else err.textContent = (x.d && x.d.message) || 'Code incorrect.';
+        }).catch(function () { err.style.color = '#E74C3C'; err.textContent = 'Erreur réseau.'; });
+    });
+  }
+  function addAccount() {
+    upsertCurrent(); offline();
+    try { localStorage.setItem('blk_add_account', '1'); ['authToken', 'currentUserId', 'currentUser', 'blk_push_endpoint'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    location.reload();
+  }
+  window.blkOpenAccounts = function () {
+    upsertCurrent();
+    var list = getAccounts();
+    var ov = sheet('<div class="blk-sheet-h"><strong>Changer de compte</strong><button class="blk-x" id="acX">✕</button></div>' +
+      mh('Plusieurs comptes', 'Tu peux utiliser plusieurs comptes sur ce téléphone. Touche un compte et entre son code secret pour y passer. Pas encore de 2e compte ? Touche « Ajouter un compte » et inscris-toi.') +
+      list.map(function (a) {
+        var cur = a.id === currentUserId;
+        return '<button type="button" class="blk-row blk-acc" data-id="' + esc(a.id) + '" style="justify-content:flex-start;gap:12px;text-align:left;"><span class="profile-avatar-new" style="width:44px;height:44px;flex-shrink:0;">' + avatar(a) + '</span><span style="flex:1;min-width:0;"><span style="display:block;">' + esc(a.name) + '</span><span style="display:block;font-size:12px;font-weight:500;color:#999;overflow:hidden;text-overflow:ellipsis;">' + esc(a.email || '') + '</span></span>' + (cur ? '<span style="color:var(--accent3);font-size:12px;font-weight:800;">Actuel</span>' : '<span class="ch">›</span>') + '</button>';
+      }).join('') +
+      '<button class="btn btn-primary" id="acAdd" style="margin-top:6px;">Ajouter un compte</button>');
+    $('#acX', ov).addEventListener('click', function () { ov.remove(); });
+    $$('.blk-acc', ov).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = list.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!a || a.id === currentUserId) return;
+        ov.remove(); askPin(a);
+      });
+    });
+    $('#acAdd', ov).addEventListener('click', function () { ov.remove(); addAccount(); });
+  };
+})();
+
+/* ===================== v13c : mini entreprises (groupes, membres, tâches de livraison) ===================== */
+(function () {
+  'use strict';
+  var B = window.__blk, $ = B.$, $$ = B.$$, esc = B.esc, sheet = B.sheet, mh = B.mh, dots = B.dots;
+  var GROUPS = [], GCACHE = {}, groupSig = '';
+  var PEOPLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3.2-5.2 6-5.2s5.4 1.8 6 5.2"/><circle cx="17.5" cy="9" r="2.6"/><path d="M16.5 14.4c2.6 0 4.5 1.5 5 4.2"/></svg>';
+  var css = '.blk-g-av{background:linear-gradient(135deg,var(--accent),var(--accent2))!important;color:#fff}' +
+    '.blk-gc{position:fixed;inset:0;z-index:1700;background:var(--bg);display:flex;flex-direction:column;overscroll-behavior:none}' +
+    'body.blk-gc-open .app,body.blk-gc-open .tab-bar,body.blk-gc-open #tabs{visibility:hidden}body.blk-gc-open{overflow:hidden;background:var(--bg)}body.blk-gc-open .blk-sp{z-index:1800}' +
+    '.gc-head{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 12px 12px;background:var(--card-bg);border-bottom:1px solid var(--border)}' +
+    '.gc-back{background:none;border:none;font-size:34px;color:var(--accent);cursor:pointer;line-height:1;width:40px}' +
+    '.gc-title{flex:1;min-width:0}.gc-title b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gc-title span{font-size:12px;color:#999}' +
+    '.gc-menu{background:none;border:none;color:var(--accent);font-size:30px;font-weight:900;width:44px;height:44px;cursor:pointer;line-height:1}' +
+    '.gc-msgs{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 12px}' +
+    '.gc-row{display:flex;gap:8px;align-items:flex-end;margin-bottom:10px}.gc-row.mine{flex-direction:row-reverse}' +
+    '.gc-av{width:34px;height:34px;border-radius:50%;flex-shrink:0;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:14px}.gc-av img{width:100%;height:100%;object-fit:cover}' +
+    '.gc-b{max-width:74%;background:var(--card-bg);border:1px solid var(--border);border-radius:18px;border-bottom-left-radius:5px;padding:8px 12px}.gc-row.mine .gc-b{background:var(--accent);color:#fff;border:none;border-bottom-left-radius:18px;border-bottom-right-radius:5px}' +
+    '.gc-n{font-size:11.5px;font-weight:800;color:var(--accent2);margin-bottom:2px}.gc-t{font-size:14.5px;line-height:1.35;word-break:break-word}.gc-time{display:block;text-align:right;font-size:10px;opacity:.6;margin-top:2px}' +
+    '.gc-sys{text-align:center;color:#999;font-size:12px;margin:10px 20px}' +
+    '.gc-bar{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card-bg);border-top:1px solid var(--border)}' +
+    '.gc-bar input{flex:1;padding:12px 14px;border:1px solid var(--border);border-radius:22px;background:var(--input-bg);color:var(--text);font-size:16px}' +
+    '.gc-send{border:none;background:var(--accent);color:#fff;border-radius:22px;padding:0 18px;font-weight:800;font-size:14px;cursor:pointer}' +
+    '.mb-row{display:flex;align-items:center;gap:12px;background:var(--input-bg);border-radius:16px;padding:10px 12px;margin-bottom:8px;cursor:pointer}.mb-row .gc-av{width:42px;height:42px}.mb-row b{display:block;font-size:14.5px}.mb-row span.r{font-size:12px;color:var(--accent3);font-weight:800}' +
+    '.mb-desc{background:var(--input-bg);border-radius:16px;padding:12px;font-size:13.5px;line-height:1.5;margin-bottom:12px;white-space:pre-wrap}' +
+    '.blk-deliv{margin:6px 0 14px}.blk-deliv h4{color:var(--accent);margin-bottom:8px;font-size:14px}.dv{display:flex;gap:10px;background:var(--card-bg);border:1px solid var(--border);border-radius:16px;padding:10px;margin-bottom:8px}.dv img{width:54px;height:54px;border-radius:12px;object-fit:cover;flex-shrink:0}.dv small{display:block;color:#999;font-size:12px}' +
+    '.blk-gtxt{width:100%;min-height:96px;padding:12px;border:1px solid var(--border);border-radius:14px;font-size:16px;font-family:inherit;background:var(--input-bg);color:var(--text);margin-bottom:12px;resize:vertical}';
+  var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  function me() { return (typeof currentUserId !== 'undefined' && currentUserId) || ''; }
+  function av(photo, name) { return photo ? safeImgTag(photo, name, 'width:100%;height:100%;object-fit:cover;') : esc((name || '?').charAt(0).toUpperCase()); }
+  function first(n) { return String(n || '').split(' ')[0]; }
+  function hhmm(ts) { var d = new Date(ts); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function json(r) { return r.json(); }
+
+  // ---------------------------------------------------------------- liste des groupes dans l'onglet Messages
+  function fetchGroups(cb) {
+    if (typeof authToken === 'undefined' || !authToken || !me()) return;
+    apiFetch('/api/groups').then(json).then(function (d) { if (d && d.success) { GROUPS = d.data || []; injectRows(); if (cb) cb(GROUPS); } }).catch(function () {});
+  }
+  window.blkFetchGroups = fetchGroups;
+  var injecting = false;
+  function injectRows() {
+    var cl = $('#contactsList'); if (!cl) return;
+    var sig = JSON.stringify(GROUPS.map(function (g) { return [g.id, g.lastMessage, g.lastMessageAt, g.name]; }));
+    if (cl.querySelectorAll('.blk-group-row').length === GROUPS.length && cl.dataset.gsig === sig) return;
+    injecting = true;
+    $$('.blk-group-row', cl).forEach(function (r) { r.remove(); });
+    GROUPS.slice().reverse().forEach(function (g) {
+      var row = document.createElement('div'); row.className = 'contact-row blk-group-row'; row.dataset.lp = '1';
+      row.innerHTML = '<div class="contact-row-avatar blk-g-av">' + PEOPLE + '</div><div class="contact-row-info"><div class="contact-row-name">' + esc(g.name) + '</div><div class="contact-row-preview">' + esc(g.lastMessage || 'Mini entreprise') + '</div></div><div style="font-size:11px;color:#aaa;">' + (g.lastMessageAt ? hhmm(g.lastMessageAt) : '') + '</div>';
+      row.addEventListener('click', function () { openGroupChat(g.id); });
+      cl.insertBefore(row, cl.firstChild);
+    });
+    cl.dataset.gsig = sig;
+    var emp = $('#emptyMessages'); if (emp) emp.style.display = (GROUPS.length || cl.querySelector('.contact-row:not(.blk-group-row)')) ? 'none' : 'block';
+    setTimeout(function () { injecting = false; }, 0);
+  }
+  var cl0 = $('#contactsList');
+  if (cl0) new MutationObserver(function () { if (!injecting) injectRows(); }).observe(cl0, { childList: true });
+  setInterval(function () { if (!document.hidden) fetchGroups(); }, 15000);
+  setTimeout(fetchGroups, 2500);
+
+  // ---------------------------------------------------------------- discussion de groupe
+  var GC = null;
+  function fitGC() {
+    var c = $('#blkGC'); if (!c) return; var vv = window.visualViewport; if (!vv) return;
+    c.style.top = vv.offsetTop + 'px'; c.style.bottom = 'auto'; c.style.height = vv.height + 'px';
+    var m = $('#gcMsgs'); if (m) m.scrollTop = m.scrollHeight;
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', fitGC); visualViewport.addEventListener('scroll', fitGC); }
+  function msgHtml(m) {
+    if (m.system) return '<div class="gc-sys">' + esc(m.text) + '</div>';
+    var mine = m.senderId === me();
+    return '<div class="gc-row' + (mine ? ' mine' : '') + '"><div class="gc-av">' + av(m.senderPhoto, m.senderName) + '</div><div class="gc-b">' + (mine ? '' : '<div class="gc-n">' + esc(first(m.senderName)) + '</div>') + '<div class="gc-t">' + esc(m.text) + '</div><span class="gc-time">' + hhmm(m.ts) + '</span></div></div>';
+  }
+  function closeGC() {
+    if (!GC) return; clearInterval(GC.timer); GC = null;
+    var el = $('#blkGC'); if (el) el.remove(); document.body.classList.remove('blk-gc-open'); fetchGroups();
+  }
+  function pullMessages() {
+    if (!GC) return; var id = GC.id;
+    apiFetch('/api/groups/' + id + '/messages?since=' + GC.since).then(json).then(function (d) {
+      if (!GC || GC.id !== id || !d || !d.success) return;
+      var list = d.data || []; if (!list.length) return;
+      var box = $('#gcMsgs'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+      list.forEach(function (m) { if (m.ts > GC.since) GC.since = m.ts; if (GC.seen[m.id]) return; GC.seen[m.id] = 1; box.insertAdjacentHTML('beforeend', msgHtml(m)); });
+      if (near || GC.first) box.scrollTop = box.scrollHeight; GC.first = false;
+    }).catch(function () {});
+  }
+  function openGroupChat(gid) {
+    if (GC) return;
+    var g = GROUPS.filter(function (x) { return x.id === gid; })[0] || { id: gid, name: 'Mini entreprise', memberCount: 0 };
+    var el = document.createElement('div'); el.id = 'blkGC'; el.className = 'blk-gc';
+    el.innerHTML = '<div class="gc-head"><button class="gc-back" id="gcBack" type="button">‹</button><div class="gc-title"><b>' + esc(g.name) + '</b><span id="gcSub">' + g.memberCount + ' membre' + (g.memberCount > 1 ? 's' : '') + '</span></div><button class="gc-menu" id="gcMenu" type="button" aria-label="Menu">⋮</button></div>' +
+      '<div class="gc-msgs" id="gcMsgs"></div><div class="gc-bar"><input id="gcInput" type="text" maxlength="1000" placeholder="Écris ton message..." autocomplete="off"><button class="gc-send" id="gcSend" type="button">Envoyer</button></div>';
+    document.body.appendChild(el); document.body.classList.add('blk-gc-open');
+    GC = { id: gid, since: 0, seen: {}, first: true, timer: null };
+    $('#gcBack', el).addEventListener('click', closeGC);
+    $('#gcMenu', el).addEventListener('click', function () { openGroupMenu(gid); });
+    function send() {
+      var inp = $('#gcInput', el), t = inp.value.trim(); if (!t) return; inp.value = '';
+      apiFetch('/api/groups/' + gid + '/messages', { method: 'POST', body: JSON.stringify({ text: t }) }).then(json).then(function (d) { if (d && d.success) pullMessages(); else showAlert((d && d.message) || 'Message non envoyé.', 'error'); }).catch(function () { showAlert('Erreur réseau.', 'error'); });
+    }
+    $('#gcSend', el).addEventListener('click', send);
+    $('#gcInput', el).addEventListener('keypress', function (e) { if (e.key === 'Enter') send(); });
+    $('#gcInput', el).addEventListener('focus', function () { [60, 250, 600].forEach(function (t) { setTimeout(function () { window.scrollTo(0, 0); fitGC(); }, t); }); });
+    pullMessages(); GC.timer = setInterval(pullMessages, 3000); fitGC();
+  }
+  window.blkOpenGroupChat = openGroupChat;
+
+  // ---------------------------------------------------------------- menu ⋮ : membres, pourcentage, quitter
+  function openGroupMenu(gid) {
+    var ov = sheet('<div class="blk-sheet-h"><strong>Mini entreprise</strong><button class="blk-x" id="gmX">✕</button></div><p class="empty">Chargement…</p>');
+    $('#gmX', ov).addEventListener('click', function () { ov.remove(); });
+    apiFetch('/api/groups/' + gid).then(json).then(function (d) {
+      if (!d || !d.success) { $('.empty', ov).textContent = (d && d.message) || 'Erreur.'; return; }
+      var g = d.group, isLeader = g.leaderId === me();
+      var html = '<div class="blk-sheet-h"><strong>' + esc(g.name) + '</strong><button class="blk-x" id="gmX2">✕</button></div>' +
+        mh('Comment ça marche ?', 'Les membres discutent ici. Un vendeur peut envoyer la livraison d\'une commande à un membre en maintenant son doigt sur la commande (onglet Commandes). Le membre reçoit ' + g.percent + ' % de la vente quand l\'acheteur confirme.') +
+        '<div class="mb-desc">' + esc(g.description) + '</div>' +
+        '<div style="font-weight:800;margin:4px 0 8px;">Membres (' + d.members.length + ')</div>' +
+        d.members.map(function (m) { return '<div class="mb-row" data-id="' + esc(m.id) + '" data-n="' + esc(m.name) + '"><div class="gc-av">' + av(m.photo, m.name) + '</div><div style="flex:1;min-width:0;"><b>' + esc(m.name) + '</b></div>' + (m.isLeader ? '<span class="r">Chef</span>' : '') + '</div>'; }).join('') +
+        '<div style="font-weight:800;margin:14px 0 8px;">Part du membre qui livre : ' + g.percent + ' %</div>' +
+        (isLeader ? '<div style="display:flex;gap:8px;margin-bottom:12px;"><button class="blk-chip' + (g.percent === 25 ? ' on' : '') + '" data-p="25" type="button" style="flex:1;">25 %</button><button class="blk-chip' + (g.percent === 50 ? ' on' : '') + '" data-p="50" type="button" style="flex:1;">50 %</button></div>' : '') +
+        (isLeader ? '<button class="btn btn-danger" id="gmDel">Supprimer la mini entreprise</button>' : '<button class="btn btn-outline" id="gmLeave">Quitter la mini entreprise</button>');
+      ov.querySelector('.blk-sheet').innerHTML = html;
+      $('#gmX2', ov).addEventListener('click', function () { ov.remove(); });
+      $$('.mb-row', ov).forEach(function (r) { r.addEventListener('click', function () { if (window.blkShowSellerProfile) { ov.remove(); window.blkShowSellerProfile(r.dataset.id, r.dataset.n); } }); });
+      $$('.blk-chip', ov).forEach(function (c) { c.addEventListener('click', function () {
+        apiFetch('/api/groups/' + gid + '/percent', { method: 'POST', body: JSON.stringify({ percent: parseInt(c.dataset.p, 10) }) }).then(json).then(function (r) { if (r && r.success) { ov.remove(); showAlert('Pourcentage du livreur : ' + r.percent + ' %.', 'success'); pullMessages(); fetchGroups(); } else showAlert((r && r.message) || 'Erreur.', 'error'); });
+      }); });
+      var del = $('#gmDel', ov); if (del) del.addEventListener('click', function () { if (!confirm('Supprimer définitivement cette mini entreprise ?')) return; apiFetch('/api/groups/' + gid + '/delete', { method: 'POST', body: '{}' }).then(json).then(function (r) { if (r && r.success) { ov.remove(); closeGC(); showAlert('Mini entreprise supprimée.', 'success'); } else showAlert((r && r.message) || 'Erreur.', 'error'); }); });
+      var lv = $('#gmLeave', ov); if (lv) lv.addEventListener('click', function () { apiFetch('/api/groups/' + gid + '/leave', { method: 'POST', body: '{}' }).then(json).then(function (r) { if (r && r.success) { ov.remove(); closeGC(); showAlert('Tu as quitté la mini entreprise.', 'success'); } else showAlert((r && r.message) || 'Erreur.', 'error'); }); });
+    }).catch(function () { $('.empty', ov).textContent = 'Erreur réseau.'; });
+  }
+
+  // ---------------------------------------------------------------- Paramètres : créer une mini entreprise
+  window.blkOpenGroupCreate = function () {
+    var mine = GROUPS.filter(function (g) { return g.leaderId === me(); })[0];
+    if (mine) { openGroupChat(mine.id); return; }
+    var pct = 25;
+    var ov = sheet('<div class="blk-sheet-h"><strong>Créer une mini entreprise</strong><button class="blk-x" id="gcX">✕</button></div>' +
+      mh('Comment ça marche ?', 'Tu crées ton équipe de vente. Décris les règles, puis choisis la part du livreur. Les vendeurs qui acceptent tes conditions rejoignent ton groupe de messagerie. Quand tu envoies une livraison à un membre, il reçoit ce pourcentage de la vente dès que l\'acheteur confirme.') +
+      '<div style="font-weight:700;font-size:14px;margin-bottom:6px;">Décris comment ça fonctionne</div>' +
+      '<textarea class="blk-gtxt" id="gcDesc" maxlength="800" placeholder="Ex : on livre à Brazzaville, chaque membre vend et livre, on discute ici…"></textarea>' +
+      '<div style="font-weight:700;font-size:14px;margin-bottom:6px;">Part du membre qui livre</div>' +
+      '<div style="display:flex;gap:8px;margin-bottom:12px;"><button class="blk-chip on" data-p="25" type="button" style="flex:1;">25 %</button><button class="blk-chip" data-p="50" type="button" style="flex:1;">50 %</button></div>' +
+      '<button class="btn btn-primary" id="gcGo">Confirmer</button><div id="gcErr" style="margin-top:12px;text-align:center;font-weight:700;color:#E74C3C;min-height:18px;"></div>');
+    $('#gcX', ov).addEventListener('click', function () { ov.remove(); });
+    $$('.blk-chip', ov).forEach(function (c) { c.addEventListener('click', function () { pct = parseInt(c.dataset.p, 10); $$('.blk-chip', ov).forEach(function (x) { x.classList.toggle('on', x === c); }); }); });
+    $('#gcGo', ov).addEventListener('click', function () {
+      var desc = $('#gcDesc', ov).value.trim(), err = $('#gcErr', ov);
+      if (desc.length < 10) { err.textContent = 'Décris en quelques mots comment ça fonctionne.'; return; }
+      err.style.color = '#999'; err.textContent = 'Création…';
+      apiFetch('/api/groups', { method: 'POST', body: JSON.stringify({ description: desc, percent: pct }) }).then(json).then(function (d) {
+        if (d && d.success) { ov.remove(); showAlert('Ta mini entreprise est créée. Elle apparaît dans l\'onglet Messages.', 'success'); GROUPS.push(d.group); injectRows(); fetchGroups(); openGroupChat(d.group.id); }
+        else { err.style.color = '#E74C3C'; err.textContent = (d && d.message) || 'Erreur, réessaie.'; }
+      }).catch(function () { err.style.color = '#E74C3C'; err.textContent = 'Erreur réseau.'; });
+    });
+  };
+  window.blkHasOwnGroup = function () { return GROUPS.some(function (g) { return g.leaderId === me(); }); };
+
+  // ---------------------------------------------------------------- fiche article : bouton « Intégrer la mini entreprise »
+  function openJoin(g) {
+    var ov = sheet('<div class="blk-sheet-h"><strong>' + esc(g.name) + '</strong><button class="blk-x" id="jnX">✕</button></div>' +
+      mh('Comment ça marche ?', 'Tu rejoins l\'équipe de ce vendeur. Tu discutes avec les membres dans un groupe de messagerie, et on peut t\'envoyer des livraisons : tu reçois ' + g.percent + ' % de la vente quand l\'acheteur confirme.') +
+      '<div class="mb-desc">' + esc(g.description) + '</div>' +
+      '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;margin-bottom:12px;"><input type="checkbox" id="jnOk" style="margin-top:3px;"><span>J\'accepte les conditions de la mini entreprise</span></label>' +
+      '<button class="btn btn-primary" id="jnGo" disabled style="opacity:.5;">Accepter</button><button class="btn btn-outline" id="jnNo" style="margin-top:8px;">Annuler</button><div id="jnErr" style="margin-top:10px;text-align:center;font-weight:700;color:#E74C3C;"></div>');
+    var ok = $('#jnOk', ov), go = $('#jnGo', ov);
+    ok.addEventListener('change', function () { go.disabled = !ok.checked; go.style.opacity = ok.checked ? '1' : '.5'; });
+    $('#jnX', ov).addEventListener('click', function () { ov.remove(); }); $('#jnNo', ov).addEventListener('click', function () { ov.remove(); });
+    go.addEventListener('click', function () {
+      go.disabled = true;
+      apiFetch('/api/groups/' + g.id + '/join', { method: 'POST', body: JSON.stringify({ accepted: true }) }).then(json).then(function (d) {
+        if (d && d.success) { ov.remove(); GCACHE = {}; var pf = $('#pfBtnJoinGroup'); if (pf) pf.remove(); showAlert('Tu fais maintenant partie de la mini entreprise.', 'success'); fetchGroups(function () { var pfs = $('#productFullscreen'); if (pfs) { pfs.classList.remove('active'); pfs.innerHTML = ''; } openGroupChat(g.id); }); }
+        else { go.disabled = false; $('#jnErr', ov).textContent = (d && d.message) || 'Erreur, réessaie.'; }
+      }).catch(function () { go.disabled = false; $('#jnErr', ov).textContent = 'Erreur réseau.'; });
+    });
+  }
+  function putJoin(g) {
+    var row = $('#pfSellerRow'); if (!g || g.isMember || !row || $('#pfBtnJoinGroup')) return;
+    var b = document.createElement('button'); b.id = 'pfBtnJoinGroup'; b.type = 'button'; b.className = 'btn btn-sm btn-primary'; b.style.cssText = 'margin-left:6px;'; b.textContent = 'Intégrer la mini entreprise';
+    row.style.flexWrap = 'wrap'; row.style.rowGap = '8px';
+    var m = $('#pfBtnMessageSeller'); if (m && m.parentNode === row) m.insertAdjacentElement('afterend', b); else row.appendChild(b);
+    b.addEventListener('click', function (e) { e.stopPropagation(); openJoin(g); });
+  }
+  var _opf = window.openProductFullscreen;
+  if (typeof _opf === 'function') window.openProductFullscreen = function (product) {
+    var r = _opf.apply(this, arguments);
+    try {
+      if (product && product.sellerId && product.sellerId !== me()) {
+        if (GCACHE[product.sellerId] !== undefined) putJoin(GCACHE[product.sellerId]);
+        else apiFetch('/api/groups/by-seller/' + product.sellerId).then(json).then(function (d) { if (d && d.success) { GCACHE[product.sellerId] = d.group || null; putJoin(d.group); } }).catch(function () {});
+      }
+    } catch (e) {}
+    return r;
+  };
+
+  // ---------------------------------------------------------------- Commandes : tâche de livraison (maintenir sur la commande)
+  var _api = window.apiFetch;
+  window.apiFetch = function (url, options) {
+    var p = _api(url, options);
+    if (/^\/api\/orders\/[^\/?]+$/.test(url) && !/\/(create|confirm)$/.test(url) && (!options || !options.method || options.method === 'GET')) {
+      return p.then(function (res) { res.clone().json().then(function (a) { if (Array.isArray(a)) { window.__blkOrders = a; setTimeout(decorateOrders, 0); } }).catch(function () {}); return res; });
+    }
+    return p;
+  };
+  function bindLong(el, fn) {
+    var t = null, fired = false;
+    el.addEventListener('touchstart', function () { fired = false; t = setTimeout(function () { fired = true; if (navigator.vibrate) navigator.vibrate(15); fn(); }, 600); }, { passive: true });
+    ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) { el.addEventListener(ev, function () { clearTimeout(t); }, { passive: true }); });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); fn(); });
+    el.addEventListener('click', function (e) { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+  }
+  function decorateOrders() {
+    var list = $('#ordersList'); if (!list || !window.__blkOrders) return;
+    Array.prototype.slice.call(list.children).forEach(function (card, i) {
+      var o = window.__blkOrders[i]; if (!o) return; card.dataset.oid = o.id || o.orderId || '';
+      if (card.dataset.blp) return; card.dataset.blp = '1';
+      bindLong(card, function () { var cur = (window.__blkOrders || []).filter(function (x) { return (x.id || x.orderId) === card.dataset.oid; })[0]; if (cur) openTask(cur); });
+    });
+  }
+  function openTask(o) {
+    if (o.sellerId !== me()) { showAlert('Seul le vendeur peut envoyer la tâche de livraison.', 'info'); return; }
+    if (String(o.status || '').toLowerCase() !== 'en attente de confirmation') { showAlert('Cette commande est déjà traitée.', 'info'); return; }
+    var ov = sheet('<div class="blk-sheet-h"><strong>Tâche de livraison</strong><button class="blk-x" id="tkX">✕</button></div><p class="empty">Chargement…</p>');
+    $('#tkX', ov).addEventListener('click', function () { ov.remove(); });
+    apiFetch('/api/groups/teammates').then(json).then(function (d) {
+      var groups = (d && d.data) || [], total = groups.reduce(function (n, g) { return n + g.members.length; }, 0);
+      var html = '<div class="blk-sheet-h"><strong>Tâche de livraison</strong><button class="blk-x" id="tkX2">✕</button></div>' +
+        mh('Comment ça marche ?', 'Choisis un membre de ta mini entreprise pour livrer cette commande. Quand l\'acheteur confirme la réception, ce membre reçoit 25 % ou 50 % de ta vente (le chef de la mini entreprise choisit). Le reste t\'est versé.');
+      if (o.deliveryTask && o.deliveryTask.toUserId) html += '<div class="mb-desc">Tâche envoyée à <b>' + esc(o.deliveryTask.toName || '') + '</b> (' + o.deliveryTask.percent + ' %).</div><button class="btn btn-outline" id="tkCancel" style="margin-bottom:12px;">Annuler la tâche</button>';
+      if (!total) html += '<p class="empty">Tu n\'as pas encore de mini entreprise avec des membres. Crée-en une dans les paramètres.</p>';
+      groups.forEach(function (g) {
+        if (!g.members.length) return;
+        html += '<div style="font-weight:800;margin:10px 0 8px;">' + esc(g.groupName) + ' · ' + g.percent + ' %</div>' + g.members.map(function (m) {
+          return '<div class="mb-row"><div class="gc-av">' + av(m.photo, m.name) + '</div><div style="flex:1;min-width:0;"><b>' + esc(m.name) + '</b></div><button class="btn btn-sm btn-primary tk-send" data-id="' + esc(m.id) + '" data-n="' + esc(first(m.name)) + '" type="button" style="white-space:nowrap;">Envoyer la tâche à ' + esc(first(m.name)) + '</button></div>';
+        }).join('');
+      });
+      ov.querySelector('.blk-sheet').innerHTML = html;
+      $('#tkX2', ov).addEventListener('click', function () { ov.remove(); });
+      var cb = $('#tkCancel', ov); if (cb) cb.addEventListener('click', function () { apiFetch('/api/orders/delivery-task', { method: 'POST', body: JSON.stringify({ orderId: o.id || o.orderId, cancel: true }) }).then(json).then(function (r) { if (r && r.success) { ov.remove(); showAlert('Tâche annulée.', 'success'); if (window.loadOrders) loadOrders(); } else showAlert((r && r.message) || 'Erreur.', 'error'); }); });
+      $$('.tk-send', ov).forEach(function (b) { b.addEventListener('click', function () {
+        b.disabled = true;
+        apiFetch('/api/orders/delivery-task', { method: 'POST', body: JSON.stringify({ orderId: o.id || o.orderId, toUserId: b.dataset.id }) }).then(json).then(function (r) {
+          if (r && r.success) { ov.remove(); showAlert('Tâche envoyée à ' + b.dataset.n + ' (' + r.percent + ' % pour lui).', 'success'); if (window.loadOrders) loadOrders(); fetchGroups(); }
+          else { b.disabled = false; showAlert((r && r.message) || 'Erreur.', 'error'); }
+        }).catch(function () { b.disabled = false; showAlert('Erreur réseau.', 'error'); });
+      }); });
+    }).catch(function () { var e = $('.empty', ov); if (e) e.textContent = 'Erreur réseau.'; });
+  }
+
+  // ---------------------------------------------------------------- Commandes : mes livraisons à faire
+  function loadDeliveries() {
+    var list = $('#ordersList'); if (!list) return;
+    var box = $('#blkDeliv'); if (!box) { box = document.createElement('div'); box.id = 'blkDeliv'; box.className = 'blk-deliv'; list.parentNode.insertBefore(box, list); }
+    apiFetch('/api/deliveries').then(json).then(function (d) {
+      var items = (d && d.data) || [];
+      if (!items.length) { box.innerHTML = ''; return; }
+      box.innerHTML = '<h4>Livraisons à faire</h4>' + items.map(function (x) {
+        return '<div class="dv">' + (x.image ? safeImgTag(x.image, x.title) : '') + '<div style="flex:1;min-width:0;"><b>' + esc(x.title) + '</b><small>Pour ' + esc(x.seller.name) + ' · ' + esc(x.status) + '</small>' + (x.quartier ? '<small>Quartier : ' + esc(x.quartier) + (x.details ? ' (' + esc(x.details) + ')' : '') + '</small>' : '') + (x.buyerPhone ? '<small>Acheteur : <a href="tel:' + esc(x.buyerPhone) + '">' + esc(x.buyerPhone) + '</a></small>' : '') + '<small style="color:var(--accent3);font-weight:800;">Tu reçois ' + dots(x.share) + ' FCFA (' + x.percent + ' %)</small></div></div>';
+      }).join('');
+    }).catch(function () {});
+  }
+  var _lo = window.loadOrders;
+  if (typeof _lo === 'function') window.loadOrders = function () { var r = _lo.apply(this, arguments); try { loadDeliveries(); } catch (e) {} return r; };
+})();
+
+/* ===================== v13d : animation d'entrée de 5 secondes (gouttes, éclaboussure, logo) ===================== */
+(function () {
+  'use strict';
+  var TOTAL = 5.0;
+  var R = '#DC2229', C = '#10E5E0', Y = '#FFD60A', O = '#FF8A1F', P = '#E5176B';
+  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+  function prog(t, a, b) { return clamp((t - a) / (b - a), 0, 1); }
+  function eo(p) { return 1 - (1 - p) * (1 - p); }
+  function ei(p) { return p * p; }
+
+  window.blkIntroEngine = function (host, opts) {
+    opts = opts || {};
+    host.innerHTML = '';
+    var cv = document.createElement('canvas'); cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;';
+    var logo = document.createElement('img'); logo.src = '/logo-transparent.png'; logo.alt = 'BLK'; logo.className = 'bi2-logo';
+    var word = document.createElement('div'); word.className = 'bi2-word'; word.innerHTML = '<span class="b">BLK</span><span class="m">marketplace</span>';
+    host.appendChild(cv); host.appendChild(logo); host.appendChild(word);
+    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1), baseY = 0, cx = 0, L = 0, fs = 0, dripX = 0, dripY = 0;
+    function layout() {
+      var r = host.getBoundingClientRect(); W = Math.round(r.width) || 390; H = Math.round(r.height) || 780;
+      cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx = W / 2; baseY = H * 0.5; L = Math.min(132, W * 0.34); fs = Math.min(58, W * 0.8 / 7.4);
+      logo.style.cssText = 'width:' + L + 'px;height:' + L + 'px;left:' + (cx - L / 2) + 'px;top:' + (baseY - L - 6) + 'px;';
+      word.style.cssText = 'font-size:' + fs + 'px;top:' + (baseY + 10) + 'px;';
+      var wr = word.getBoundingClientRect(), hr = host.getBoundingClientRect();
+      dripX = wr.left - hr.left + wr.width * 0.935; dripY = wr.top - hr.top + fs * 1.02;
+    }
+    function tear(x, y, r, st) {
+      if (r <= 0.2) return;
+      ctx.beginPath(); ctx.moveTo(x, y - r * 2.3 * st); ctx.quadraticCurveTo(x + r * 1.15, y - r * 0.2, x, y + r); ctx.quadraticCurveTo(x - r * 1.15, y - r * 0.2, x, y - r * 2.3 * st); ctx.fill();
+    }
+    function circ(x, y, r) { if (r > 0.1) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill(); } }
+    function line(x1, y1, x2, y2, w, col, a) { ctx.globalAlpha = a; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.globalAlpha = 1; }
+    var COLS = [R, C, Y, O, P];
+
+    function draw(t) {
+      ctx.clearRect(0, 0, W, H); ctx.fillStyle = R;
+      // 1) la goutte tombe sur la ligne
+      var pd = prog(t, 0.25, 0.8);
+      if (t >= 0.25 && t < 0.8) { var dy = -30 + (baseY - 8 + 30) * ei(pd); tear(cx, dy, 5.5, 1.1 + pd * 0.5); }
+      // 2) éclaboussure : étoile + flaque + jet, la bille jaillit
+      var ps = prog(t, 0.8, 1.55);
+      if (t >= 0.8 && t < 1.6) {
+        for (var k = 0; k < 15; k++) {
+          var a = -Math.PI + (k + 0.5) * Math.PI / 15, r1 = 5 + eo(ps) * 34, r0 = r1 * 0.45;
+          line(cx + Math.cos(a) * r0, baseY - 2 + Math.sin(a) * r0, cx + Math.cos(a) * r1, baseY - 2 + Math.sin(a) * r1, 1.8, R, 1 - ps);
+        }
+        var pw = eo(prog(t, 0.8, 1.2)) * (1 - prog(t, 1.25, 1.6)), w = 96 * pw, h = 6 * (1 - ps * 0.5);
+        if (w > 1) { ctx.fillStyle = R; ctx.beginPath(); ctx.ellipse(cx, baseY - 2, w / 2, h / 2, 0, 0, 6.2832); ctx.fill(); circ(cx - w / 2, baseY - 4, h * 0.9); circ(cx + w / 2, baseY - 4, h * 0.9); }
+        var pj = prog(t, 0.85, 1.2); if (pj < 1) line(cx, baseY - 3, cx, baseY - 3 - 46 * Math.sin(pj * Math.PI), 2.2, R, 1);
+      }
+      // bille : monte puis retombe
+      var by = null;
+      if (t >= 0.9 && t < 1.55) by = baseY - 6 - 150 * eo(prog(t, 0.9, 1.55));
+      else if (t >= 1.55 && t < 2.1) by = baseY - 6 - 150 * (1 - ei(prog(t, 1.55, 2.1)));
+      if (by !== null) { ctx.fillStyle = R; circ(cx, by, 9); }
+      // 3) explosion de traits colorés + coups de pinceau
+      var pe = prog(t, 2.1, 3.0);
+      if (t >= 2.1 && t < 3.05) {
+        var rad = eo(pe);
+        for (var j = 0; j < 22; j++) {
+          var an = j * 6.2832 / 22 + 0.14, rr = rad * (92 + (j % 3) * 26);
+          line(cx + Math.cos(an) * rr * 0.5, baseY - 6 + Math.sin(an) * rr * 0.5, cx + Math.cos(an) * rr, baseY - 6 + Math.sin(an) * rr, 3.4, COLS[j % 5], 1 - Math.pow(pe, 1.5));
+        }
+        for (var q = 0; q < 16; q++) { var aq = q * 6.2832 / 16 + 0.4; ctx.fillStyle = COLS[(q + 2) % 5]; ctx.globalAlpha = 1 - pe; circ(cx + Math.cos(aq) * rad * 128, baseY - 6 + Math.sin(aq) * rad * 128, 3); }
+        ctx.globalAlpha = 1; ctx.fillStyle = R; circ(cx, baseY - 6, 16 * (1 - pe));
+        var strokes = [[C, 6, -130, 36, -20, -80, 135, -26], [Y, 6, -118, 46, -10, -66, 130, -14], [R, 13, -96, 22, 0, -34, 100, 10]];
+        strokes.forEach(function (s, i) {
+          var pr = prog(t, 2.15 + i * 0.06, 2.75 + i * 0.06), fade = 1 - prog(t, 2.8, 3.1);
+          if (pr <= 0) return;
+          ctx.globalAlpha = fade; ctx.strokeStyle = s[0]; ctx.lineWidth = s[1]; ctx.lineCap = 'round';
+          ctx.setLineDash([380, 380]); ctx.lineDashOffset = 380 * (1 - eo(pr));
+          ctx.beginPath(); ctx.moveTo(cx + s[2], baseY + s[3]); ctx.quadraticCurveTo(cx + s[4], baseY + s[5], cx + s[6], baseY + s[7]); ctx.stroke();
+          ctx.setLineDash([]); ctx.globalAlpha = 1;
+        });
+      }
+      // 4) trois gouttes en arc vers le logo
+      for (var i = 0; i < 3; i++) {
+        var pa = prog(t, 2.45 + i * 0.07, 3.2 + i * 0.05), fa = 1 - prog(t, 3.35, 3.8);
+        if (pa > 0 && fa > 0) {
+          var ex = cx + (i - 1) * Math.min(80, W * 0.2), ey = baseY - L - 34 - (i % 2) * 20;
+          var gx = cx + (ex - cx) * eo(pa), gy = baseY - 6 + (ey - baseY + 6) * eo(pa) - Math.sin(pa * Math.PI) * 46;
+          ctx.globalAlpha = fa; ctx.fillStyle = R; circ(gx, gy, 6.5 - i * 0.6); ctx.globalAlpha = 1;
+        }
+      }
+      // 5) apparition du logo et du nom
+      var pr2 = prog(t, 2.95, 3.8), e2 = eo(pr2);
+      logo.style.opacity = clamp(pr2 * 1.6, 0, 1); logo.style.transform = 'scale(' + (0.7 + 0.3 * e2) + ') translateY(' + ((1 - e2) * 14) + 'px)';
+      word.style.clipPath = 'inset(0 ' + ((1 - e2) * 100).toFixed(1) + '% 0 0)'; word.style.opacity = pr2 > 0 ? 1 : 0;
+      // 6) la goutte qui coule sous le mot
+      var pg = prog(t, 3.8, 4.35), pf = prog(t, 4.3, 4.85);
+      if (t >= 3.8 && t < 4.9) {
+        ctx.fillStyle = R;
+        if (pf <= 0) tear(dripX, dripY + 2, 5.5 * eo(pg), 0.5 + pg * 0.9);
+        else { ctx.globalAlpha = 1 - pf; tear(dripX, dripY + 2 + ei(pf) * 78, 5.5, 1.5); ctx.globalAlpha = 1; circ(dripX, dripY + 3, 2.6 * pf); }
+      }
+    }
+    layout();
+    var api = { draw: draw, layout: layout, total: TOTAL };
+    if (!opts.manual) {
+      var t0 = performance.now(), done = false;
+      (function frame(now) {
+        var t = (now - t0) / 1000;
+        if (t >= TOTAL) { draw(TOTAL); if (!done) { done = true; host.style.transition = 'opacity .45s ease'; host.style.opacity = 0; setTimeout(function () { if (host.parentNode) host.remove(); if (opts.onDone) opts.onDone(); }, 500); } return; }
+        draw(t); requestAnimationFrame(frame);
+      })(t0);
+      window.addEventListener('resize', layout);
+    }
+    return api;
+  };
+
+  var st = document.createElement('style');
+  st.textContent = '#blkIntro{background:#fff!important;overflow:hidden}#blkIntro .bi2-logo{position:absolute;opacity:0;pointer-events:none}' +
+    '.bi2-word{position:absolute;left:0;right:0;text-align:center;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;color:' + R + ';letter-spacing:-.045em;white-space:nowrap;line-height:1.1;opacity:0;clip-path:inset(0 100% 0 0);pointer-events:none}' +
+    '.bi2-word .b{font-weight:700}.bi2-word .m{font-weight:300}' +
+    '#blkSplash{background:#fff!important}#blkSplash .blk-splash-logo,#blkSplash .blk-splash-text{display:none!important}#blkSplash .blk-orbit{--c:' + R + '!important}';
+  document.head.appendChild(st);
+  var intro = document.getElementById('blkIntro');
+  if (intro) { intro.className = ''; window.blkIntroEngine(intro, {}); }
 })();
