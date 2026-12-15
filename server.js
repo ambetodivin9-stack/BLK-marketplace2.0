@@ -538,23 +538,6 @@ app.get('/api/articles', async (req, res) => {
       const dateB = b.createdAt?.toDate?.() || new Date(b.createdAt);
       return dateB - dateA;
     });
-    // Les flammes des vendeurs sont relues à chaque rafraîchissement : un vendeur qui gagne des flammes est mis en avant tout de suite
-    try {
-      const sellerIds = [...new Set(articles.map(a => a.sellerId).filter(Boolean))];
-      const flamesBy = {};
-      for (let i = 0; i < sellerIds.length; i += 100) {
-        const docs = await db.getAll(...sellerIds.slice(i, i + 100).map(id => db.collection('users').doc(id)));
-        docs.forEach(d => { if (d.exists) flamesBy[d.id] = d.data().flames || 0; });
-      }
-      articles.forEach(a => { if (flamesBy[a.sellerId] !== undefined) a.sellerFlames = flamesBy[a.sellerId]; });
-      articles.sort((a, b) => {
-        const flamesDiff = (b.sellerFlames || 0) - (a.sellerFlames || 0);
-        if (flamesDiff !== 0) return flamesDiff;
-        const dateA = a.createdAt?.toDate?.() || new Date(a.createdAt);
-        const dateB = b.createdAt?.toDate?.() || new Date(b.createdAt);
-        return dateB - dateA;
-      });
-    } catch (e) { console.error('[articles] flammes vendeurs:', e.message); }
     articles = articles.slice(0, 200);
     articlesCache = { at: Date.now(), data: articles };
     res.json({ success: true, data: articles });
@@ -710,6 +693,34 @@ app.post('/api/upload', authenticate, async (req, res) => {
     else res.status(400).json({ success: false, message: "Erreur lors de l'envoi de l'image, réessaie." });
   } catch (error) {
     sendServerError(res, 'upload', error);
+  }
+});
+
+// ==================== MESSAGES VOCAUX ====================
+async function cloudinaryUploadMedia(fileData, resourceType) {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const params = { folder: 'blk-audio', timestamp };
+  const toSign = Object.keys(params).sort().map(k => `${k}=${params[k]}`).join('&') + CLD.secret;
+  const signature = crypto.createHash('sha1').update(toSign).digest('hex');
+  const body = new URLSearchParams({ file: fileData, api_key: CLD.key, signature, folder: params.folder, timestamp: String(timestamp) });
+  const r = await axios.post(`https://api.cloudinary.com/v1_1/${CLD.cloud}/${resourceType}/upload`, body.toString(), {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 40000, maxBodyLength: Infinity, maxContentLength: Infinity
+  });
+  return String(r.data.secure_url);
+}
+const audioLimiter = rateLimit({ windowMs: 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => 'aud:' + (req.userId || req.ip), message: { success: false, message: 'Trop de messages vocaux, attends un instant.' } });
+app.post('/api/upload-audio', authenticate, audioLimiter, async (req, res) => {
+  try {
+    if (!cloudinaryOn()) return res.status(503).json({ success: false, message: "Les messages vocaux ne sont pas encore activés." });
+    const b64 = String(req.body.base64 || '').replace(/^data:[^,]*,/, '').replace(/\s/g, '');
+    if (!b64) return res.status(400).json({ success: false, message: 'Message vocal vide.' });
+    if (b64.length > 4 * 1024 * 1024) return res.status(400).json({ success: false, message: 'Message vocal trop long.' });
+    const mime = /^audio\/(mp4|webm|ogg|mpeg|aac|x-m4a)/.test(String(req.body.mime || '')) ? String(req.body.mime).split(';')[0] : 'audio/mp4';
+    const url = await cloudinaryUploadMedia(`data:${mime};base64,${b64}`, 'video');   // l'audio est rangé dans « video » chez Cloudinary
+    res.json({ success: true, url: url.replace(/\.[a-z0-9]+$/i, '.mp3') });          // .mp3 : lisible sur tous les téléphones
+  } catch (e) {
+    console.error('upload-audio:', e.response?.data ? JSON.stringify(e.response.data) : e.message);
+    res.status(502).json({ success: false, message: "Impossible d'envoyer le message vocal, réessaie." });
   }
 });
 
@@ -1304,7 +1315,6 @@ app.post('/api/orders/confirm', authenticate, async (req, res) => {
     const amountToSeller = order.amount - sellerCommission;
     const adminTotal = buyerCommission + sellerCommission;
 
-    let sellerGetsOut = amountToSeller, sharePaid = 0, taskTo = null;
     await db.runTransaction(async (t) => {
       const freshOrderDoc = await t.get(orderRef);
       if (freshOrderDoc.data().status !== 'en attente de confirmation') throw new Error('ORDER_ALREADY_PROCESSED');
@@ -1318,16 +1328,7 @@ app.post('/api/orders/confirm', authenticate, async (req, res) => {
       const adminExists = adminDoc.exists;
       const adminBalance = adminExists ? (adminDoc.data().walletBalance || 0) : 0;
 
-      // Mini entreprise : si une tâche de livraison a été envoyée, le livreur reçoit 25 % ou 50 % de la part du vendeur
-      const fo = freshOrderDoc.data();
-      const task = fo.deliveryTask && fo.deliveryTask.toUserId ? fo.deliveryTask : null;
-      const share = task ? Math.round(amountToSeller * (Number(task.percent) || 25) / 100) : 0;
-      const sellerGets = amountToSeller - share;
-      let delRef = null, delBalance = 0;
-      if (task) { delRef = db.collection('users').doc(task.toUserId); const dd = await t.get(delRef); delBalance = dd.data()?.walletBalance || 0; }
-      sellerGetsOut = sellerGets; sharePaid = share; taskTo = task ? task.toUserId : null;
-      t.update(sellerRef, { walletBalance: sellerBalance + sellerGets });
-      if (task && delRef) t.update(delRef, { walletBalance: delBalance + share });
+      t.update(sellerRef, { walletBalance: sellerBalance + amountToSeller });
 
       if (!adminExists) {
         t.set(adminRef, {
@@ -1352,7 +1353,7 @@ app.post('/api/orders/confirm', authenticate, async (req, res) => {
         buyerConfirmed: true,
         buyerConfirmedAt: new Date(),
         confirmations,
-        sellerReceived: sellerGets, deliveryPaid: share, deliveryTo: task ? task.toUserId : null,
+        sellerReceived: amountToSeller,
         adminCommission: adminTotal,
         adminReceived: adminTotal,
         adminPhone: ADMIN_PHONE
@@ -1360,8 +1361,7 @@ app.post('/api/orders/confirm', authenticate, async (req, res) => {
     });
 
     invalidateArticlesCache();
-    await db.collection('notifications').add({ userId: order.sellerId, message: `Vente confirmee ! ${sellerGetsOut} FCFA credites sur ton wallet.`, type: 'sale_confirmed', read: false, orderId, createdAt: new Date() });
-    if (taskTo && sharePaid > 0) await db.collection('notifications').add({ userId: taskTo, message: `Livraison confirmee ! ${sharePaid} FCFA credites sur ton wallet.`, type: 'sale_confirmed', read: false, orderId, createdAt: new Date() });
+    await db.collection('notifications').add({ userId: order.sellerId, message: `Vente confirmee ! ${amountToSeller} FCFA credites sur ton wallet.`, type: 'sale_confirmed', read: false, orderId, createdAt: new Date() });
     await db.collection('notifications').add({ userId: order.buyerId, message: `Commande #${orderId.slice(0,8)} confirmee avec succes.`, type: 'order_confirmed', read: false, orderId, createdAt: new Date() });
 
     // La commission (achat + vente) vient d'être créditée sur le wallet admin.
@@ -1617,6 +1617,7 @@ app.post('/api/messages', authenticate, async (req, res) => {
     const { receiverId, text, audioUrl, audioDuration } = req.body;
     const senderId = req.userId;
     if (!receiverId || (!text && !audioUrl)) return res.status(400).json({ success: false, message: 'Message ou audio requis' });
+    if (audioUrl && (!/^https:\/\/res\.cloudinary\.com\//.test(String(audioUrl)) || !(Number(audioDuration) >= 0 && Number(audioDuration) <= 180))) return res.status(400).json({ success: false, message: 'Message vocal invalide' });
     if (text && String(text).length > 2000) return res.status(400).json({ success: false, message: 'Message trop long' });
 
     const senderDoc = await db.collection('users').doc(senderId).get();
@@ -2006,28 +2007,11 @@ process.on('unhandledRejection', (reason) => {
   console.error('Promesse rejetée non gérée (ignorée, le serveur continue de tourner):', reason);
 });
 
-// ==================== VÉRIFICATION DU CODE SECRET (changer de compte) ====================
-app.post('/api/auth/pin/verify', authLimiter, authenticate, async (req, res) => {
-  if (!firebaseReady) return res.status(500).json({ success: false, message: 'Service indisponible' });
-  try {
-    const ref = db.collection('users').doc(req.userId);
-    const snap = await ref.get(); const d = snap.data() || {};
-    if (!d.pinHash) return res.json({ success: true, noPin: true });
-    const r = await verifyUserPin(ref, d, req.body.pin);
-    if (!r.ok) return pinFailure(res, r);
-    res.json({ success: true });
-  } catch (error) { sendServerError(res, 'auth/pin/verify', error); }
-});
-
-// ==================== MINI ENTREPRISES ====================
-require('./groups')(app, { admin, getDb: () => db, isReady: () => firebaseReady, authenticate, push: (uid, p) => sendPushToUser(uid, p) });
-
 // ==================== LIVES ====================
 require('./live')(app, {
   admin, getDb: () => db, isReady: () => firebaseReady, authenticate, requirePin, push: (uid, p) => sendPushToUser(uid, p),
   parseAmount, commissionBuyer: COMMISSION_BUYER, commissionSeller: COMMISSION_SELLER, orderDelayMs: ORDER_DELAY_MS,
-  categories: ALLOWED_CATEGORIES, invalidateCache: invalidateArticlesCache, rateLimit, AgoraToken,
-  autoWithdrawAdmin: () => autoWithdrawAdmin()
+  categories: ALLOWED_CATEGORIES, invalidateCache: invalidateArticlesCache, rateLimit, AgoraToken
 });
 
 app.listen(PORT, () => {
