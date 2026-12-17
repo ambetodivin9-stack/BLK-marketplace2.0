@@ -2014,6 +2014,6 @@ require('./live')(app, {
   categories: ALLOWED_CATEGORIES, invalidateCache: invalidateArticlesCache, rateLimit, AgoraToken
 });
 
-app.listen(PORT, () => {
+require('./groups-plus')(app, { admin, getDb: () => db, isReady: () => firebaseReady, authenticate, push: (uid, p) => sendPushToUser(uid, p) });app.listen(PORT, () => {
   console.log(`Serveur demarre sur le port ${PORT}`);
 });
