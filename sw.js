@@ -1,8 +1,9 @@
-const CACHE = 'blk-v24';
+const CACHE = 'blk-v25';
 const SHELL = [
   './', 'index.html', 'manifest.json', 'logo.png', 'logo-transparent.png', 'banner.jpg',
   'favicon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
-  'blk-extras.js', 'blk-boot.js', 'blk-nozoom.js', 'blk-features.js', 'mascot.png',
+  'blk-extras.js', 'blk-boot.js', 'blk-nozoom.js', 'blk-features.js', 'blk-v14.js', 'mascot.png',
+  'logo-anim-haut.png', 'logo-anim-bas.png',
   'images/flamme.png', 'images/colis.png', 'images/connexion.png'
 ];
 
