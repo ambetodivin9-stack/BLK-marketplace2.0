@@ -49,16 +49,23 @@ module.exports = function (app, { admin, getDb }) {
     }
   });
 
+  async function toImage(url) {
+    const u = url.replace('/upload/f_auto,q_auto/', '/upload/f_jpg,q_auto/');   // jpeg garanti
+    const r = await axios.get(u, { responseType: 'arraybuffer', timeout: 15000, maxContentLength: 5 * 1024 * 1024 });
+    const type = String(r.headers['content-type'] || '').split(';')[0];
+    if (!/^image\/(jpeg|png|gif|webp)$/.test(type)) throw new Error('format image non lisible : ' + type);
+    return { type: 'image', source: { type: 'base64', media_type: type, data: Buffer.from(r.data).toString('base64') } };
+  }
   async function check(urls) {
-    const content = urls.map((url) => ({ type: 'image', source: { type: 'url', url } }));
+    const content = await Promise.all(urls.map(toImage));
     content.push({ type: 'text', text: 'Analyse ces images.' });
     const r = await axios.post('https://api.anthropic.com/v1/messages',
       { model: 'claude-haiku-5-5', max_tokens: 1000, system: RULES, messages: [{ role: 'user', content }] },
-      { headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21' }, timeout: 30000 });
+      { headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, timeout: 40000 });
     const text = (r.data.content || []).map((b) => b.text || '').join('').trim();
     if (/^OK\b/i.test(text)) return null;
     if (/^NON\b/i.test(text)) return text.replace(/^NON\s*:?\s*/i, '').slice(0, 120) || 'image non autorisée';
-    throw new Error('réponse illisible');
+    throw new Error('réponse illisible : ' + text.slice(0, 80));
   }
 
   async function ban(uid, u) {
@@ -97,8 +104,9 @@ module.exports = function (app, { admin, getDb }) {
       await db().collection('notifications').add({ userId: uid, message, type: 'warning', read: false, createdAt: new Date() });
       res.status(400).json({ success: false, warning: n, message });
     } catch (e) {
-      console.error('[moderation] analyse :', e.response?.data?.error?.message || e.message);
-      res.status(503).json({ success: false, message: 'Vérification des photos indisponible. Réessaie dans un instant.' });
+      // Panne de l'analyse (clé, crédit, réseau) : on ne bloque pas les vendeurs, mais on le voit dans les logs
+      console.error('[moderation] ANALYSE IMPOSSIBLE, publication laissée passer :', e.response?.status || '', JSON.stringify(e.response?.data || e.message).slice(0, 300));
+      next();
     }
   });
 
