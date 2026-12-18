@@ -154,4 +154,16 @@ module.exports = function (app, ctx) {
   }));
 
   require('./groups')(app, ctx);
+
+  // ---- Modération : branchée ici, puis placée AVANT les routes de server.js
+  const stack = app._router.stack;
+  if (!stack.some((l) => l.route && l.route.path === '/api/admin/unban')) {
+    const from = stack.length;
+    require('./moderation')(app, ctx);
+    const added = stack.splice(from);
+    const json = stack.findIndex((l) => l.name === 'jsonParser');
+    if (json < 0) throw new Error('express.json introuvable : modération non branchée');
+    stack.splice(json + 1, 0, ...added);
+    console.log('Modération des photos branchée');
+  }
 };
