@@ -434,3 +434,32 @@
     return p;
   };
 })();
+
+/* inscription : champs plus clairs (mot de passe / code secret) et flèche sur la liste des pays */
+(function () {
+  'use strict';
+  var arrow = function (c) { return 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'10\' viewBox=\'0 0 16 10\'%3E%3Cpath d=\'M2 2l6 6 6-6\' fill=\'none\' stroke=\'' + c + '\' stroke-width=\'2.5\' stroke-linecap=\'round\' stroke-linejoin=\'round\'/%3E%3C/svg%3E")'; };
+  var st = document.createElement('style');
+  st.textContent =
+    '.onboard-input-group select{-webkit-appearance:none;appearance:none;min-height:54px;padding-right:48px!important;background-image:' + arrow('%23fff') + '!important;background-repeat:no-repeat!important;background-position:right 18px center!important;background-size:16px!important;pointer-events:auto;cursor:pointer}' +
+    '.blk-code-card select,.blk-sheet select{-webkit-appearance:none;appearance:none;padding-right:44px!important;background-image:' + arrow('%23888') + '!important;background-repeat:no-repeat!important;background-position:right 16px center!important;background-size:16px!important}' +
+    '.v-lab{display:block;color:rgba(255,255,255,.95);font-size:12.5px;font-weight:700;margin:6px 4px -4px;text-align:left}';
+  document.head.appendChild(st);
+
+  function label(input, text) {
+    if (!input) return;
+    var g = input.closest('.onboard-input-group');
+    if (!g || g.previousElementSibling && g.previousElementSibling.classList.contains('v-lab')) return;
+    var l = document.createElement('span'); l.className = 'v-lab'; l.textContent = text; g.parentNode.insertBefore(l, g);
+  }
+  setInterval(function () {
+    label(document.getElementById('regPassword'), 'Mot de passe : 8 caractères minimum');
+    label(document.getElementById('regCountry'), 'Ton pays (touche pour choisir)');
+    label(document.getElementById('regPin'), 'Code secret : exactement 6 chiffres (≠ mot de passe)');
+    var pin = document.getElementById('regPin'); if (pin) pin.placeholder = '6 chiffres';
+    var pin2 = document.getElementById('regPin2'); if (pin2) pin2.placeholder = 'Les mêmes 6 chiffres';
+    ['regCountry', 'gsCountry', 'pubCountry'].forEach(function (id) {
+      var o = document.querySelector('#' + id + ' option[value=""]'); if (o && o.textContent === 'Pays') o.textContent = 'Choisis ton pays';
+    });
+  }, 700);
+})();
