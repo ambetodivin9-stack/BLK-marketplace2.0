@@ -463,3 +463,46 @@
     });
   }, 700);
 })();
+
+/* cadre de l'accueil : solde du Wallet + graphique pendant 3 secondes, puis affichage habituel */
+(function () {
+  'use strict';
+  var SHOW_MS = 3000;   // durée d'affichage (en millisecondes)
+  var st = document.createElement('style');
+  st.textContent =
+    '.promo-banner .v-wal{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;color:#fff;opacity:0;pointer-events:none;transition:opacity .5s;background:linear-gradient(135deg,var(--accent2) 0%,var(--accent) 75%)}' +
+    '.promo-banner .v-wal.on{opacity:1}' +
+    '.v-wal small{display:block;font-size:11px;letter-spacing:1.5px;font-weight:700;opacity:.85}' +
+    '.v-wal b{display:block;font-size:28px;font-weight:900;margin-top:4px;line-height:1.1}.v-wal b i{font-style:normal;font-size:14px;margin-left:4px}' +
+    '.v-wal svg{width:44%;height:84px;flex-shrink:0}.v-wal .ln{stroke-dasharray:400;stroke-dashoffset:400}.v-wal.on .ln{animation:vDraw 1.6s ease .3s forwards}' +
+    '@keyframes vDraw{to{stroke-dashoffset:0}}';
+  document.head.appendChild(st);
+
+  function dots(n) { return String(Math.round(n) || 0).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function chart() {
+    var h = (typeof statsData !== 'undefined' && statsData && Array.isArray(statsData.history)) ? statsData.history.slice(-7).map(function (x) { return x.revenu || 0; }) : [];
+    while (h.length < 2) h.unshift(0);
+    var max = Math.max.apply(null, h.concat([1])), w = 120, ht = 60, pts = h.map(function (v, i) { return [i * w / (h.length - 1), 6 + (ht - 12) * (1 - v / max)]; });
+    var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
+    return '<svg viewBox="0 0 ' + w + ' ' + ht + '" preserveAspectRatio="none"><path d="' + d + ' L' + w + ',' + ht + ' L0,' + ht + ' Z" fill="rgba(255,255,255,.22)"/><path class="ln" d="' + d + '" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+  var timer = null;
+  function show(banner, box) {
+    clearTimeout(timer);
+    var el = document.getElementById('walletBalanceNew'), bal = el ? parseInt(String(el.textContent).replace(/\D/g, ''), 10) || 0 : 0;
+    function paint(b) { box.innerHTML = '<div><small>WALLET BLK</small><b>' + dots(b) + '<i>FCFA</i></b></div>' + chart(); }
+    paint(bal); box.classList.remove('on'); void box.offsetWidth; box.classList.add('on');
+    apiFetch('/api/wallet/' + currentUserId).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && typeof d.balance === 'number' && d.balance !== bal && box.classList.contains('on')) { paint(d.balance); box.classList.add('on'); }
+    }).catch(function () {});
+    timer = setTimeout(function () { box.classList.remove('on'); }, SHOW_MS);
+  }
+  setInterval(function () {
+    var b = document.querySelector('.promo-banner');
+    if (!b || b.dataset.wal || document.getElementById('blkIntro') || !document.querySelector('#appContainer.active') || typeof currentUserId === 'undefined' || !currentUserId) return;
+    b.dataset.wal = '1';
+    var box = document.createElement('div'); box.className = 'v-wal'; b.appendChild(box);
+    b.addEventListener('click', function () { show(b, box); });   // toucher le cadre le réaffiche
+    setTimeout(function () { show(b, box); }, 1200);
+  }, 700);
+})();
