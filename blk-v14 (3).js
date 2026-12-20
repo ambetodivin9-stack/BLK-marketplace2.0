@@ -470,7 +470,7 @@
   var SHOW_MS = 3000;   // durée d'affichage (en millisecondes)
   var st = document.createElement('style');
   st.textContent =
-    '.promo-banner .v-wal{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;color:#fff;opacity:0;pointer-events:none;transition:opacity .5s;background:linear-gradient(135deg,var(--accent2) 0%,var(--accent) 75%)}' +
+    '.promo-banner .v-wal{position:absolute!important;inset:0;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 20px;color:#fff;opacity:0;pointer-events:none;transition:opacity .5s;background:linear-gradient(135deg,var(--accent2) 0%,var(--accent) 75%)}' +
     '.promo-banner .v-wal.on{opacity:1}' +
     '.v-wal small{display:block;font-size:11px;letter-spacing:1.5px;font-weight:700;opacity:.85}' +
     '.v-wal b{display:block;font-size:28px;font-weight:900;margin-top:4px;line-height:1.1}.v-wal b i{font-style:normal;font-size:14px;margin-left:4px}' +
@@ -492,17 +492,22 @@
     var el = document.getElementById('walletBalanceNew'), bal = el ? parseInt(String(el.textContent).replace(/\D/g, ''), 10) || 0 : 0;
     function paint(b) { box.innerHTML = '<div><small>WALLET BLK</small><b>' + dots(b) + '<i>FCFA</i></b></div>' + chart(); }
     paint(bal); box.classList.remove('on'); void box.offsetWidth; box.classList.add('on');
-    apiFetch('/api/wallet/' + currentUserId).then(function (r) { return r.json(); }).then(function (d) {
+    apiFetch('/api/wallet/' + (typeof currentUserId !== 'undefined' && currentUserId || localStorage.getItem('currentUserId'))).then(function (r) { return r.json(); }).then(function (d) {
       if (d && typeof d.balance === 'number' && d.balance !== bal && box.classList.contains('on')) { paint(d.balance); box.classList.add('on'); }
     }).catch(function () {});
     timer = setTimeout(function () { box.classList.remove('on'); }, SHOW_MS);
   }
+  var born = Date.now(), told = false;
   setInterval(function () {
-    var b = document.querySelector('.promo-banner');
-    if (!b || b.dataset.wal || document.getElementById('blkIntro') || !document.querySelector('#appContainer.active') || typeof currentUserId === 'undefined' || !currentUserId) return;
-    b.dataset.wal = '1';
-    var box = document.createElement('div'); box.className = 'v-wal'; b.appendChild(box);
-    b.addEventListener('click', function () { show(b, box); });   // toucher le cadre le réaffiche
-    setTimeout(function () { show(b, box); }, 1200);
+    try {
+      var b = document.querySelector('.promo-banner');
+      var app = document.querySelector('#appContainer.active');
+      if (!b || !app || b.dataset.wal || Date.now() - born < 4000) return;
+      if (!told) { told = true; try { showAlert('Mise à jour 26 chargée ✓', 'info'); } catch (e) {} }
+      b.dataset.wal = '1';
+      var box = document.createElement('div'); box.className = 'v-wal'; b.appendChild(box);
+      b.addEventListener('click', function () { show(b, box); });   // toucher le cadre le réaffiche
+      setTimeout(function () { show(b, box); }, 800);
+    } catch (e) { console.error('cadre wallet :', e); }
   }, 700);
 })();
