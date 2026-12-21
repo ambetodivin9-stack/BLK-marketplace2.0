@@ -160,6 +160,7 @@ module.exports = function (app, ctx) {
   if (!stack.some((l) => l.route && l.route.path === '/api/admin/unban')) {
     const from = stack.length;
     require('./moderation')(app, ctx);
+    require('./status')(app, ctx);
     const added = stack.splice(from);
     const json = stack.findIndex((l) => l.name === 'jsonParser');
     if (json < 0) throw new Error('express.json introuvable : modération non branchée');
