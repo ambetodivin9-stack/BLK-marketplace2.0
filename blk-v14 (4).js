@@ -401,35 +401,34 @@
   }
 
   var key = '', ids = {}, tokens = {}, loading = false;
-  function api() { return window.turnstile; }
+  function rc() { return window.grecaptcha && window.grecaptcha.render ? window.grecaptcha : null; }
   function mount(id, anchor, name) {
-    if (!key || !api() || !anchor || ids[name] !== undefined && document.getElementById(id)) return;
-    var box = document.createElement('div'); box.id = id; box.style.cssText = 'display:flex;justify-content:center;margin:10px 0;min-height:65px';
+    var g = rc(); if (!key || !g || !anchor || (ids[name] !== undefined && document.getElementById(id))) return;
+    var box = document.createElement('div'); box.id = id; box.style.cssText = 'display:flex;justify-content:center;margin:10px 0;min-height:78px';
     anchor.parentNode.insertBefore(box, anchor);
-    ids[name] = api().render(box, { sitekey: key, theme: 'light', language: 'fr', callback: function (t) { tokens[name] = t; }, 'expired-callback': function () { tokens[name] = ''; } });
+    ids[name] = g.render(box, { sitekey: key, callback: function (t) { tokens[name] = t; }, 'expired-callback': function () { tokens[name] = ''; } });
   }
   function tick() {
     if (!key) return;
-    if (!api()) {
-      if (!loading) { loading = true; var s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = true; document.head.appendChild(s); }
+    if (!rc()) {
+      if (!loading) { loading = true; var s = document.createElement('script'); s.src = 'https://www.google.com/recaptcha/api.js?render=explicit&hl=fr'; s.async = true; document.head.appendChild(s); }
       return;
     }
-    var s3 = $('#onbRegisterStep3.active #finalizeRegisterBtn');
-    if (s3) mount('tsReg', s3, 'reg');
-    var g = $('#gsGo');
-    if (g) mount('tsG', g, 'goo');
+    var l = $('#onbLogin.active #loginSubmitOnb'); if (l) mount('rcLogin', l, 'login');
+    var s3 = $('#onbRegisterStep3.active #finalizeRegisterBtn'); if (s3) mount('rcReg', s3, 'reg');
+    var g = $('#gsGo'); if (g) mount('rcGoo', g, 'goo');
   }
-  fetch(BACKEND_URL + '/api/security/config').then(function (r) { return r.json(); }).then(function (d) { key = d.turnstileSiteKey || ''; }).catch(function () {});
+  fetch(BACKEND_URL + '/api/security/config').then(function (r) { return r.json(); }).then(function (d) { key = d.recaptchaSiteKey || ''; }).catch(function () {});
   setInterval(function () { try { tick(); fix(); } catch (e) { console.warn('v14 sécurité', e); } }, 700);
 
   var _api = window.apiFetch;
   window.apiFetch = function (url, options) {
-    var name = url === '/api/auth/register' ? 'reg' : url === '/api/auth/google/register' ? 'goo' : '';
+    var name = url === '/api/auth/login' ? 'login' : url === '/api/auth/register' ? 'reg' : url === '/api/auth/google/register' ? 'goo' : '';
     if (!name || !key) return _api(url, options);
     if (!tokens[name]) return Promise.resolve(new Response(JSON.stringify({ success: false, message: 'Coche la case « Je ne suis pas un robot ».' }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
     var b = JSON.parse(options.body); b.captcha = tokens[name];
     var p = _api(url, Object.assign({}, options, { body: JSON.stringify(b) }));
-    var reset = function () { tokens[name] = ''; try { api().reset(ids[name]); } catch (e) {} };
+    var reset = function () { tokens[name] = ''; try { rc().reset(ids[name]); } catch (e) {} };
     p.then(reset, reset);
     return p;
   };
@@ -455,9 +454,9 @@
   setInterval(function () {
     label(document.getElementById('regPassword'), 'Mot de passe : 8 caractères minimum');
     label(document.getElementById('regCountry'), 'Ton pays (touche pour choisir)');
-    label(document.getElementById('regPin'), 'Code secret : exactement 6 chiffres (≠ mot de passe)');
-    var pin = document.getElementById('regPin'); if (pin) pin.placeholder = '6 chiffres';
-    var pin2 = document.getElementById('regPin2'); if (pin2) pin2.placeholder = 'Les mêmes 6 chiffres';
+    label(document.getElementById('regPin'), 'Code secret : exactement 8 chiffres (≠ mot de passe)');
+    var pin = document.getElementById('regPin'); if (pin) pin.placeholder = '8 chiffres';
+    var pin2 = document.getElementById('regPin2'); if (pin2) pin2.placeholder = 'Les mêmes 8 chiffres';
     ['regCountry', 'gsCountry', 'pubCountry'].forEach(function (id) {
       var o = document.querySelector('#' + id + ' option[value=""]'); if (o && o.textContent === 'Pays') o.textContent = 'Choisis ton pays';
     });
@@ -714,4 +713,79 @@
       }
     } catch (e) { console.warn('statuts :', e); }
   }, 800);
+})();
+
+
+/* code secret à 8 chiffres, blocage après 5 erreurs (bouton Instagram), contrôle de version */
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); }, P8 = {}, swapped = [], asked = false, toasted = false, born = Date.now();
+  function weak6(t) { return /^(\d)\1{5}$/.test(t) || '01234567890123'.indexOf(t) >= 0 || '98765432109876'.indexOf(t) >= 0; }
+  function h6(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return String(h % 1000000).padStart(6, '0'); }
+  function tok(p) { for (var i = 0; i < 30; i++) { var t = h6(p + ':' + i); if (!weak6(t)) return t; } return '482913'; }
+  function isPin(el) { return el && el.tagName === 'INPUT' && el.type === 'password' && el.getAttribute('inputmode') === 'numeric'; }
+  function pins() { return Array.prototype.slice.call(document.querySelectorAll('input[type=password][inputmode=numeric]')); }
+
+  // les champs de code acceptent 8 chiffres (les anciens scripts les coupaient à 6)
+  document.addEventListener('input', function (e) { if (isPin(e.target)) e.target.__raw = e.target.value.replace(/\D/g, '').slice(0, 8); }, true);
+  document.addEventListener('input', function (e) { var t = e.target; if (isPin(t) && t.__raw !== undefined && t.value !== t.__raw) t.value = t.__raw; });
+  // au moment de valider, les anciens contrôles voient un code de 6 chiffres ; le vrai code part dans « pinMap »
+  function swap() {
+    pins().forEach(function (el) {
+      var r = el.__raw;
+      if (r && r.length === 8 && el.value === r) { var t = tok(r); P8[t] = { p: r, at: Date.now() }; swapped.push([el, r]); el.value = t; }
+    });
+    if (swapped.length) setTimeout(function () { swapped.forEach(function (x) { x[0].value = x[1]; }); swapped = []; }, 0);
+  }
+  ['click', 'submit'].forEach(function (ev) { document.addEventListener(ev, swap, true); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter') swap(); }, true);
+
+  var _a = window.apiFetch;
+  window.apiFetch = function (url, options) {
+    options = options || {};
+    if (options.method === 'POST' && typeof options.body === 'string') {
+      var m = {}, any = false, n = Date.now();
+      Object.keys(P8).forEach(function (k) { if (n - P8[k].at > 600000) delete P8[k]; else { m[k] = P8[k].p; any = true; } });
+      if (any) { try { var b = JSON.parse(options.body); b.pinMap = m; options = Object.assign({}, options, { body: JSON.stringify(b) }); } catch (e) {} }
+    }
+    var p = _a(url, options);
+    if (url === '/api/auth/login' || url === '/api/auth/google') p.then(function (r) {
+      r.clone().json().then(function (d) {
+        if (d && d.locked) setTimeout(function () {
+          var box = $('#loginErrorOnb'); if (!box || $('#vInsta')) return;
+          var a = document.createElement('a'); a.id = 'vInsta'; a.href = 'https://www.instagram.com/blk.marketplace'; a.target = '_blank'; a.rel = 'noopener';
+          a.textContent = '📷 Contacter BLK sur Instagram'; a.style.cssText = 'display:block;margin-top:10px;color:#fff;font-weight:800;text-decoration:underline'; box.appendChild(a);
+        }, 80);
+      }).catch(function () {});
+    }).catch(function () {});
+    return p;
+  };
+
+  setInterval(function () {
+    try {
+      pins().forEach(function (el) {
+        if (el.maxLength !== 8) el.maxLength = 8;
+        if (/6 chiffres/.test(el.placeholder)) el.placeholder = el.placeholder.replace('6 chiffres', '8 chiffres');
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('.blk-code-card p.s, .blk-sheet .note'), function (p) { if (/6 chiffres/.test(p.textContent)) p.textContent = p.textContent.replace(/6 chiffres/g, '8 chiffres'); });
+      // connexion : le code est demandé tout de suite, avant le test anti-robot
+      var f = $('#loginFormOnb'), err = $('#loginErrorOnb');
+      if (f && err && !$('#loginPinOnb')) {
+        var g = document.createElement('div'); g.className = 'onboard-input-group';
+        g.innerHTML = '<input type="password" id="loginPinOnb" inputmode="numeric" maxlength="8" placeholder="Code secret (8 chiffres)" autocomplete="off">';
+        err.parentNode.insertBefore(g, err);
+      }
+      var app = $('#appContainer.active');
+      if (app && !toasted && Date.now() - born > 4000) { toasted = true; showAlert('Version 16 chargée ✓', 'info'); }
+      // anciens comptes : passage obligatoire au code à 8 chiffres
+      if (app && !asked && typeof authToken !== 'undefined' && authToken && typeof currentUserId !== 'undefined' && currentUserId && Date.now() - born > 6000) {
+        asked = true;
+        apiFetch('/api/users/' + currentUserId).then(function (r) { return r.json(); }).then(function (d) {
+          if (d && d.success && d.data && d.data.hasPin && d.data.pin8 === false && window.blkOpenPinSetup) {
+            showAlert('Pour ta sécurité, choisis un nouveau code secret à 8 chiffres.', 'info'); window.blkOpenPinSetup({ change: true, required: true });
+          }
+        }).catch(function () {});
+      }
+    } catch (e) { console.warn('code 8 chiffres :', e); }
+  }, 600);
 })();
