@@ -4,7 +4,8 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 
-const LOCKED = { success: false, locked: true, message: 'Compte bloqué après 5 erreurs de code. Appuie sur le bouton Instagram pour nous contacter.' };
+const LOCK_MS = 14 * 3600 * 1000;
+const lockedBody = (until) => ({ success: false, locked: true, until, message: 'Trop d’erreurs de code. Réessaie quand le compte à rebours est terminé.' });
 
 module.exports = function (app, { getDb }) {
   const db = () => getDb();
@@ -12,7 +13,7 @@ module.exports = function (app, { getDb }) {
   const lim = (o) => rateLimit(Object.assign({ standardHeaders: true, legacyHeaders: false }, o));
   const uidOf = (req) => { try { return jwt.verify(String(req.headers.authorization || '').split(' ')[1], process.env.JWT_SECRET).userId; } catch (e) { return null; } };
   app.disable('x-powered-by');
-  app.get('/api/security/config', (req, res) => res.json({ recaptchaSiteKey: process.env.RECAPTCHA_SITE_KEY || '' }));
+  app.get('/api/security/config', (req, res) => res.json({ recaptchaSiteKey: process.env.RECAPTCHA_SITE_KEY || '', turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || '' }));
 
   // ---- Limites
   app.post(['/api/auth/login', '/api/auth/recover/verify', '/api/auth/google', '/api/auth/pin/verify'],
@@ -21,24 +22,40 @@ module.exports = function (app, { getDb }) {
     lim({ windowMs: 3600000, max: 10, skipFailedRequests: true, message: msg('Trop de comptes créés depuis cette connexion. Réessaie dans une heure.') }));
   app.post('/api/auth/recover/request', lim({ windowMs: 3600000, max: 10, message: msg('Trop de codes demandés. Réessaie dans une heure.') }));
 
-  // ---- « Je ne suis pas un robot » (Google reCAPTCHA) : connexion et inscriptions
+  // ---- « Je ne suis pas un robot » : Google reCAPTCHA et/ou Cloudflare Turnstile (selon les clés présentes)
+  async function check(url, secret, token, ip) {
+    const r = await axios.post(url, new URLSearchParams({ secret, response: token, remoteip: ip }).toString(), { timeout: 8000 });
+    if (!(r.data && r.data.success)) console.warn('[security] anti-robot refusé :', url.split('/')[2], JSON.stringify(r.data['error-codes'] || []));
+    return !!(r.data && r.data.success);
+  }
   async function captcha(req, res, next) {
-    const secret = process.env.RECAPTCHA_SECRET;
-    if (!secret) { console.warn('[security] RECAPTCHA_SECRET absente : connexion/inscription NON protégées contre les robots'); return next(); }
-    const token = String((req.body && req.body.captcha) || '');
-    if (!token) return res.status(400).json(msg('Coche la case « Je ne suis pas un robot ».'));
+    const rc = process.env.RECAPTCHA_SECRET, cf = process.env.TURNSTILE_SECRET, b = req.body || {};
+    if (!rc && !cf) { console.warn('[security] aucune clé anti-robot : connexion/inscription NON protégées'); return next(); }
     try {
-      const r = await axios.post('https://www.google.com/recaptcha/api/siteverify',
-        new URLSearchParams({ secret, response: token, remoteip: req.ip }).toString(), { timeout: 8000 });
-      if (r.data && r.data.success) return next();
-      console.warn('[security] reCAPTCHA refusé :', JSON.stringify(r.data['error-codes'] || []));
-      res.status(400).json(msg('Vérification anti-robot échouée, réessaie.'));
+      if (rc) {
+        if (!b.captcha) return res.status(400).json(msg('Coche la case « Je ne suis pas un robot » (Google).'));
+        if (!(await check('https://www.google.com/recaptcha/api/siteverify', rc, String(b.captcha), req.ip))) return res.status(400).json(msg('Vérification anti-robot Google échouée, réessaie.'));
+      }
+      if (cf) {
+        if (!b.captchaCf) return res.status(400).json(msg('Termine la vérification Cloudflare.'));
+        if (!(await check('https://challenges.cloudflare.com/turnstile/v0/siteverify', cf, String(b.captchaCf), req.ip))) return res.status(400).json(msg('Vérification Cloudflare échouée, réessaie.'));
+      }
+      next();
     } catch (e) {
-      console.error('[security] reCAPTCHA :', e.message);
+      console.error('[security] anti-robot :', e.message);
       res.status(503).json(msg('Vérification anti-robot indisponible, réessaie.'));
     }
   }
   app.post(['/api/auth/login', '/api/auth/register', '/api/auth/google/register'], captcha);
+
+  // ---- Live : l'acheteur fixe une heure de rendez-vous, dans les 6 heures au plus
+  app.post(/^\/api\/lives\/[^/]+\/items\/[^/]+\/reserve$/, (req, res, next) => {
+    const b = req.body || {}, t = Number(b.rdv), now = Date.now();
+    if (!t || t < now - 60000 || t > now + 6 * 3600000 + 60000) return res.status(400).json(msg('Choisis une heure de rendez-vous dans les 6 prochaines heures.'));
+    const label = String(b.rdvLabel || '').replace(/[<>"]/g, '').slice(0, 40);
+    b.details = ('RDV ' + label + ' — ' + String(b.details || '')).slice(0, 200);
+    next();
+  });
 
   // ---- Un numéro = un seul compte
   const variants = (p) => {
@@ -141,12 +158,16 @@ module.exports = function (app, { getDb }) {
   }
   app.post(['/api/auth/login', '/api/auth/google'], async (req, res, next) => {
     try {
-      const u = await loginUser(req);
-      if (u && u.data().accountLocked) return res.status(423).json(LOCKED);
-      if (u && u.data().pin8 && req.body.pin && !req.usedPin8) return res.status(403).json({ success: false, needPin: true, message: 'Entre ton code secret à 8 chiffres.' });
+      const u = await loginUser(req), d = u && u.data();
+      if (d && Number(d.pinLockedUntil || 0) > Date.now()) return res.status(423).json(lockedBody(Number(d.pinLockedUntil)));
+      if (d && d.pin8 && req.body.pin && !req.usedPin8) return res.status(403).json({ success: false, needPin: true, message: 'Entre ton code secret à 8 chiffres.' });
       const send = res.json.bind(res);
       res.json = (b) => {
-        if (res.statusCode === 423 && u) { u.ref.update({ accountLocked: true, lockedAt: new Date() }).catch(() => {}); return send(LOCKED); }
+        if (res.statusCode === 423 && u) {   // 5e erreur : verrouillage de 14 heures
+          const until = Date.now() + LOCK_MS;
+          u.ref.update({ pinLockedUntil: until, pinAttempts: 0 }).catch(() => {});
+          return send(lockedBody(until));
+        }
         if (b && typeof b.message === 'string') b.message = b.message.replace('6 chiffres', '8 chiffres');
         return send(b);
       };
