@@ -408,35 +408,46 @@
     });
   }
 
-  var key = '', ids = {}, tokens = {}, loading = false;
-  function rc() { return window.grecaptcha && window.grecaptcha.render ? window.grecaptcha : null; }
-  function mount(id, anchor, name) {
-    var g = rc(); if (!key || !g || !anchor || (ids[name] !== undefined && document.getElementById(id))) return;
-    var box = document.createElement('div'); box.id = id; box.style.cssText = 'display:flex;justify-content:center;margin:10px 0;min-height:78px';
+  var cfg = { rc: '', cf: '' }, ids = {}, tokens = {}, loaded = {};
+  var P = {
+    rc: { field: 'captcha', src: 'https://www.google.com/recaptcha/api.js?render=explicit&hl=fr',
+      api: function () { return window.grecaptcha && window.grecaptcha.render ? window.grecaptcha : null; },
+      render: function (g, box, key, ok, ko) { return g.render(box, { sitekey: key, callback: ok, 'expired-callback': ko }); } },
+    cf: { field: 'captchaCf', src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',
+      api: function () { return window.turnstile && window.turnstile.render ? window.turnstile : null; },
+      render: function (g, box, key, ok, ko) { return g.render(box, { sitekey: key, theme: 'light', language: 'fr', callback: ok, 'expired-callback': ko }); } }
+  };
+  function mount(p, anchor, name) {
+    var g = P[p].api(), k = p + '_' + name, id = 'cap_' + k; if (!g || !anchor || (ids[k] !== undefined && document.getElementById(id))) return;
+    var box = document.createElement('div'); box.id = id; box.style.cssText = 'display:flex;justify-content:center;margin:10px 0;min-height:70px';
     anchor.parentNode.insertBefore(box, anchor);
-    ids[name] = g.render(box, { sitekey: key, callback: function (t) { tokens[name] = t; }, 'expired-callback': function () { tokens[name] = ''; } });
+    ids[k] = P[p].render(g, box, cfg[p], function (t) { tokens[k] = t; }, function () { tokens[k] = ''; });
   }
   function tick() {
-    if (!key) return;
-    if (!rc()) {
-      if (!loading) { loading = true; var s = document.createElement('script'); s.src = 'https://www.google.com/recaptcha/api.js?render=explicit&hl=fr'; s.async = true; document.head.appendChild(s); }
-      return;
-    }
-    var l = $('#onbLogin.active #loginSubmitOnb'); if (l) mount('rcLogin', l, 'login');
-    var s3 = $('#onbRegisterStep3.active #finalizeRegisterBtn'); if (s3) mount('rcReg', s3, 'reg');
-    var g = $('#gsGo'); if (g) mount('rcGoo', g, 'goo');
+    Object.keys(P).forEach(function (p) {
+      if (!cfg[p]) return;
+      if (!P[p].api()) { if (!loaded[p]) { loaded[p] = true; var s = document.createElement('script'); s.src = P[p].src; s.async = true; document.head.appendChild(s); } return; }
+      var l = $('#onbLogin.active #loginSubmitOnb'); if (l) mount(p, l, 'login');
+      var s3 = $('#onbRegisterStep3.active #finalizeRegisterBtn'); if (s3) mount(p, s3, 'reg');
+      var g = $('#gsGo'); if (g) mount(p, g, 'goo');
+    });
   }
-  fetch(BACKEND_URL + '/api/security/config').then(function (r) { return r.json(); }).then(function (d) { key = d.recaptchaSiteKey || ''; }).catch(function () {});
+  fetch(BACKEND_URL + '/api/security/config').then(function (r) { return r.json(); }).then(function (d) { cfg.rc = d.recaptchaSiteKey || ''; cfg.cf = d.turnstileSiteKey || ''; }).catch(function () {});
   setInterval(function () { try { tick(); fix(); } catch (e) { console.warn('v14 sécurité', e); } }, 700);
 
   var _api = window.apiFetch;
   window.apiFetch = function (url, options) {
     var name = url === '/api/auth/login' ? 'login' : url === '/api/auth/register' ? 'reg' : url === '/api/auth/google/register' ? 'goo' : '';
-    if (!name || !key) return _api(url, options);
-    if (!tokens[name]) return Promise.resolve(new Response(JSON.stringify({ success: false, message: 'Coche la case « Je ne suis pas un robot ».' }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
-    var b = JSON.parse(options.body); b.captcha = tokens[name];
+    var need = Object.keys(P).filter(function (p) { return cfg[p]; });
+    if (!name || !need.length) return _api(url, options);
+    var b = JSON.parse(options.body);
+    for (var i = 0; i < need.length; i++) {
+      var t = tokens[need[i] + '_' + name];
+      if (!t) return Promise.resolve(new Response(JSON.stringify({ success: false, message: need[i] === 'cf' ? 'Termine la vérification Cloudflare.' : 'Coche la case « Je ne suis pas un robot ».' }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+      b[P[need[i]].field] = t;
+    }
     var p = _api(url, Object.assign({}, options, { body: JSON.stringify(b) }));
-    var reset = function () { tokens[name] = ''; try { rc().reset(ids[name]); } catch (e) {} };
+    var reset = function () { need.forEach(function (x) { tokens[x + '_' + name] = ''; try { P[x].api().reset(ids[x + '_' + name]); } catch (e) {} }); };
     p.then(reset, reset);
     return p;
   };
@@ -748,6 +759,29 @@
   ['click', 'submit'].forEach(function (ev) { document.addEventListener(ev, swap, true); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter') swap(); }, true);
 
+  var lockUntil = 0, lockTimer = null;
+  function showLock(d) {
+    var box = $('#loginErrorOnb'); if (!box) return;
+    var until = Number(d.until) || (Date.now() + 14 * 3600000), total = 14 * 3600000; lockUntil = until;
+    box.style.display = 'block'; clearInterval(lockTimer);
+    box.innerHTML = '<div class="v-lock"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10.5" rx="3"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.7" r="1.3" fill="currentColor"/></svg>' +
+      '<b>Compte verrouillé</b><span>Trop d’erreurs de code. Tu pourras réessayer dans</span>' +
+      '<div class="v-cd"><div><i id="vlH">00</i><small>heures</small></div><em>:</em><div><i id="vlM">00</i><small>min</small></div><em>:</em><div><i id="vlS">00</i><small>sec</small></div></div>' +
+      '<div class="v-bar"><u id="vlB"></u></div><a href="https://www.instagram.com/blk.marketplace" target="_blank" rel="noopener">Besoin d’aide ? Écris-nous sur Instagram</a></div>';
+    function pad(n) { return ('0' + n).slice(-2); }
+    function step() {
+      var left = lockUntil - Date.now();
+      if (left <= 0) { clearInterval(lockTimer); lockUntil = 0; box.style.display = 'none'; box.innerHTML = ''; return; }
+      var s = Math.floor(left / 1000);
+      $('#vlH', box).textContent = pad(Math.floor(s / 3600)); $('#vlM', box).textContent = pad(Math.floor(s % 3600 / 60)); $('#vlS', box).textContent = pad(s % 60);
+      $('#vlB', box).style.width = Math.max(0, Math.min(100, left / total * 100)) + '%';
+    }
+    step(); lockTimer = setInterval(step, 1000);
+  }
+  document.addEventListener('submit', function (e) {
+    if (lockUntil > Date.now() && e.target && e.target.id === 'loginFormOnb') { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+
   window.__blkPinMap = function () { var m = {}, any = false, n = Date.now(); Object.keys(P8).forEach(function (k) { if (n - P8[k].at > 600000) delete P8[k]; else { m[k] = P8[k].p; any = true; } }); return any ? m : null; };
   var _a = window.apiFetch;
   window.apiFetch = function (url, options) {
@@ -760,11 +794,7 @@
     var p = _a(url, options);
     if (url === '/api/auth/login' || url === '/api/auth/google') p.then(function (r) {
       r.clone().json().then(function (d) {
-        if (d && d.locked) setTimeout(function () {
-          var box = $('#loginErrorOnb'); if (!box || $('#vInsta')) return;
-          var a = document.createElement('a'); a.id = 'vInsta'; a.href = 'https://www.instagram.com/blk.marketplace'; a.target = '_blank'; a.rel = 'noopener';
-          a.textContent = '📷 Contacter BLK sur Instagram'; a.style.cssText = 'display:block;margin-top:10px;color:#fff;font-weight:800;text-decoration:underline'; box.appendChild(a);
-        }, 80);
+        if (d && d.locked) setTimeout(function () { showLock(d); }, 80);
       }).catch(function () {});
     }).catch(function () {});
     return p;
@@ -785,7 +815,7 @@
         err.parentNode.insertBefore(g, err);
       }
       var app = $('#appContainer.active');
-      if (app && !toasted && Date.now() - born > 4000) { toasted = true; showAlert('Version 17 chargée ✓', 'info'); }
+      if (app && !toasted && Date.now() - born > 4000) { toasted = true; showAlert('Version 18 chargée ✓', 'info'); }
       // anciens comptes : passage obligatoire au code à 8 chiffres
       if (app && !asked && typeof authToken !== 'undefined' && authToken && typeof currentUserId !== 'undefined' && currentUserId && Date.now() - born > 6000) {
         asked = true;
@@ -842,4 +872,63 @@
     if (mode === 'login') setTimeout(function () { try { goToOnboardScreen('onbLogin'); } catch (e) {} }, 400);
   }
 })();
- 
+
+
+/* code en 8 cadres, logo d'accueil, rendez-vous des lives, compte à rebours */
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var st = document.createElement('style');
+  st.textContent =
+    '.v-pinwrap{position:relative;width:100%}.v-pinwrap input{position:absolute!important;inset:0;width:100%!important;height:100%!important;opacity:0;font-size:16px!important;z-index:2;padding:0!important;margin:0!important;border:0!important;background:transparent!important}' +
+    '.v-boxes{display:flex;gap:6px;pointer-events:none}.v-boxes i{flex:1;height:54px;border-radius:14px;background:#fff;border:1.5px solid rgba(0,0,0,.08);box-shadow:0 2px 8px rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center;transition:border-color .15s,box-shadow .15s}' +
+    '.v-boxes i.f::after{content:"";width:11px;height:11px;border-radius:50%;background:#0b0b1a}.v-boxes i.a{border-color:#7f86c6;box-shadow:0 0 0 3px rgba(127,134,198,.3)}' +
+    '.v-lock{background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.4);border-radius:22px;padding:18px 14px;text-align:center;color:#fff;display:flex;flex-direction:column;align-items:center;gap:8px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}' +
+    '.v-lock b{font-size:18px}.v-lock span{font-size:13px;opacity:.92}.v-cd{display:flex;align-items:center;gap:6px;margin:4px 0}.v-cd div{background:#fff;color:#C0392B;border-radius:14px;width:70px;padding:8px 0;display:flex;flex-direction:column;align-items:center;box-shadow:0 4px 12px rgba(0,0,0,.2)}' +
+    '.v-cd i{font-style:normal;font-size:30px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.v-cd small{font-size:10px;opacity:.7;letter-spacing:.5px}.v-cd em{font-style:normal;font-size:26px;font-weight:800}' +
+    '.v-bar{width:100%;height:6px;border-radius:6px;background:rgba(255,255,255,.3);overflow:hidden}.v-bar u{display:block;height:100%;background:#fff;border-radius:6px;transition:width 1s linear}.v-lock a{color:#fff;font-weight:700;font-size:12.5px;text-decoration:underline;margin-top:4px}' +
+    '#onbLogoImg,#onbWelcomeLogoImg{display:none!important}.v-wlogo{position:relative;width:150px;height:140px;background:#fff;border-radius:34px;box-shadow:0 14px 34px rgba(0,0,0,.28)}.v-wlogo img{position:absolute;left:16px;top:16px;width:calc(100% - 32px);height:calc(100% - 32px);object-fit:contain}' +
+    '.v-rdv{margin-bottom:10px}.v-rdv label{display:block;font-size:12.5px;font-weight:700;margin-bottom:6px}.v-rdv select{width:100%;padding:13px;border:1.5px solid var(--border);border-radius:14px;font-size:16px;background:var(--input-bg);color:var(--text)}';
+  document.head.appendChild(st);
+
+  function paint(el) { var n = (el.value || '').length, on = document.activeElement === el, bx = el.parentNode.firstChild; Array.prototype.forEach.call(bx.children, function (b, i) { b.className = (i < n ? 'f' : '') + (on && i === Math.min(n, 7) ? ' a' : ''); }); }
+  function make(el) {
+    el.dataset.vb = '1';
+    var w = document.createElement('div'), bx = document.createElement('div'); w.className = 'v-pinwrap'; bx.className = 'v-boxes';
+    for (var i = 0; i < 8; i++) bx.appendChild(document.createElement('i'));
+    el.parentNode.insertBefore(w, el); w.appendChild(bx); w.appendChild(el); paint(el);
+  }
+  ['input', 'focusin', 'focusout'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target && e.target.dataset && e.target.dataset.vb) paint(e.target); }); });
+
+  function rdvOptions() {
+    var now = Date.now(), out = '', t = Math.ceil((now + 20 * 60000) / 1800000) * 1800000, today = new Date().getDate();
+    for (; t <= now + 6 * 3600000; t += 1800000) {
+      var d = new Date(t), hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      out += '<option value="' + t + '">' + (d.getDate() === today ? 'Aujourd’hui' : 'Demain') + ' à ' + hh + '</option>';
+    }
+    return out;
+  }
+  setInterval(function () {
+    try {
+      Array.prototype.slice.call(document.querySelectorAll('input[type=password][inputmode=numeric]')).forEach(function (el) { if (!el.dataset.vb) make(el); else paint(el); });
+      ['#onbWelcome', '#onbWelcomeName'].forEach(function (s) {
+        var c = $(s + ' .onboard-center'); if (c && !$('.v-wlogo', c)) { var w = document.createElement('div'); w.className = 'v-wlogo'; w.innerHTML = '<img src="logo-anim-haut.png" alt=""><img src="logo-anim-bas.png" alt="BLK">'; c.insertBefore(w, c.firstChild); }
+      });
+      var pin = $('#rsPin');
+      if (pin && !$('#rsTime')) {
+        var d = document.createElement('div'); d.className = 'v-rdv'; d.innerHTML = '<label>Heure de rendez-vous (dans les 6 prochaines heures)</label><select id="rsTime">' + rdvOptions() + '</select>';
+        var tg = pin.closest('.v-pinwrap') || pin; tg.parentNode.insertBefore(d, tg);
+      }
+    } catch (e) { console.warn('v18', e); }
+  }, 500);
+
+  var _a = window.apiFetch;
+  window.apiFetch = function (url, options) {
+    if (/\/api\/lives\/[^\/]+\/items\/[^\/]+\/reserve$/.test(url) && options && typeof options.body === 'string') {
+      var s = $('#rsTime'); if (!s || !s.value) return Promise.resolve(new Response(JSON.stringify({ success: false, message: 'Choisis une heure de rendez-vous.' }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+      var b = JSON.parse(options.body); b.rdv = Number(s.value); b.rdvLabel = s.options[s.selectedIndex].text;
+      options = Object.assign({}, options, { body: JSON.stringify(b) });
+    }
+    return _a(url, options);
+  };
+})();
