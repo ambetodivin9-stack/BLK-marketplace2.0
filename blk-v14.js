@@ -408,6 +408,12 @@
     });
   }
 
+  function cfErr(box, code) {
+    var d = box.nextSibling && box.nextSibling.className === 'v-cferr' ? box.nextSibling : null;
+    if (!d) { d = document.createElement('div'); d.className = 'v-cferr'; box.parentNode.insertBefore(d, box.nextSibling); }
+    var c = String(code || ''), hint = /^1102/.test(c) ? 'Ce domaine n’est pas autorisé dans ton widget Turnstile : ajoute-le dans Cloudflare.' : /^1101/.test(c) ? 'La clé du site Turnstile est invalide.' : 'Vérifie la clé du site et les domaines autorisés du widget.';
+    d.textContent = 'Cloudflare, erreur ' + c + ' (site : ' + location.hostname + '). ' + hint;
+  }
   var cfg = { rc: '', cf: '' }, ids = {}, tokens = {}, loaded = {};
   var P = {
     rc: { field: 'captcha', src: 'https://www.google.com/recaptcha/api.js?render=explicit&hl=fr',
@@ -415,7 +421,7 @@
       render: function (g, box, key, ok, ko) { return g.render(box, { sitekey: key, callback: ok, 'expired-callback': ko }); } },
     cf: { field: 'captchaCf', src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',
       api: function () { return window.turnstile && window.turnstile.render ? window.turnstile : null; },
-      render: function (g, box, key, ok, ko) { return g.render(box, { sitekey: key, theme: 'light', language: 'fr', callback: ok, 'expired-callback': ko }); } }
+      render: function (g, box, key, ok, ko) { return g.render(box, { sitekey: key, theme: 'light', language: 'fr', callback: ok, 'expired-callback': ko, 'error-callback': function (code) { cfErr(box, code); return true; } }); } }
   };
   function mount(p, anchor, name) {
     var g = P[p].api(), k = p + '_' + name, id = 'cap_' + k; if (!g || !anchor || (ids[k] !== undefined && document.getElementById(id))) return;
@@ -815,7 +821,7 @@
         err.parentNode.insertBefore(g, err);
       }
       var app = $('#appContainer.active');
-      if (app && !toasted && Date.now() - born > 4000) { toasted = true; showAlert('Version 19 chargée ✓', 'info'); }
+      if (app && !toasted && Date.now() - born > 4000) { toasted = true; showAlert('Version 20 chargée ✓', 'info'); }
       // anciens comptes : passage obligatoire au code à 8 chiffres
       if (app && !asked && typeof authToken !== 'undefined' && authToken && typeof currentUserId !== 'undefined' && currentUserId && Date.now() - born > 6000) {
         asked = true;
@@ -880,7 +886,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var st = document.createElement('style');
   st.textContent =
-    '.v-pinlab{display:block;font-size:12.5px;font-weight:700;margin:4px 4px 6px;color:inherit}.onboard-input-group .v-pinlab{color:rgba(255,255,255,.95)}.v-pinwrap{position:relative;width:100%}.v-pinwrap input{position:absolute!important;inset:0;width:100%!important;height:100%!important;opacity:0;font-size:16px!important;z-index:2;padding:0!important;margin:0!important;border:0!important;background:transparent!important}' +
+    '.v-cferr{font-size:12px;color:#fff;background:rgba(0,0,0,.4);padding:8px 10px;border-radius:10px;margin:6px 0;line-height:1.4}.v-pinlab{display:block;font-size:12.5px;font-weight:700;margin:4px 4px 6px;color:inherit}.onboard-input-group .v-pinlab{color:rgba(255,255,255,.95)}.v-pinwrap{position:relative;width:100%}.v-pinwrap input{position:absolute!important;inset:0;width:100%!important;height:100%!important;opacity:0;font-size:16px!important;z-index:2;padding:0!important;margin:0!important;border:0!important;background:transparent!important}' +
     '.v-boxes{display:flex;gap:6px;pointer-events:none}.v-boxes i{flex:1;height:52px;border-radius:11px;background:#fff;border:1.5px solid rgba(0,0,0,.08);box-shadow:0 2px 8px rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center;transition:border-color .15s,box-shadow .15s}' +
     '.v-boxes i.f::after{content:"";width:11px;height:11px;border-radius:50%;background:#0b0b1a}.v-boxes i.a{border-color:#7f86c6;box-shadow:0 0 0 3px rgba(127,134,198,.3)}' +
     '.v-lock{background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.4);border-radius:22px;padding:18px 14px;text-align:center;color:#fff;display:flex;flex-direction:column;align-items:center;gap:8px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}' +
