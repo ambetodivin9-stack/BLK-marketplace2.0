@@ -50,6 +50,10 @@
       "use": "@vercel/static"
     },
     {
+      "src": "blk-v15.js",
+      "use": "@vercel/static"
+    },
+    {
       "src": "images/*.png",
       "use": "@vercel/static"
     }
