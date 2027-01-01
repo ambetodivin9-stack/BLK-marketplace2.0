@@ -99,5 +99,5 @@
   new MutationObserver(function () {
     if (!wait) { wait = true; requestAnimationFrame(function () { wait = false; apply(); }); }
   }).observe(document.body, { childList: true, subtree: true });
-  apply();
+  apply();document.head.insertAdjacentHTML('beforeend', '<style>.onboard-content{padding-bottom:30px!important}</style>');
 })();
